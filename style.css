@@ -1309,3 +1309,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .oz-lucky .n-meta { color: var(--muted); font-size: 12px; }
 .oz-lucky-dice { flex: none; width: 56px; border: 0; border-radius: 12px; background: var(--surface-2); font-size: 30px; line-height: 1; cursor: pointer; transition: transform .2s; }
 .oz-lucky-dice:active { transform: rotate(-20deg) scale(.95); }
+
+/* Çift dokunmayla yakınlaştırma kapalı (iki parmakla büyütme açık kalır); dokunuşlar da gecikmesiz */
+html, body { touch-action: manipulation; }
+/* iOS, 16 pikselden küçük yazılı kutuya dokununca sayfayı kendiliğinden yakınlaştırır */
+input, select, textarea, .search, .cmp-pick select { font-size: 16px; }
