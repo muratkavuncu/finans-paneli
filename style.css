@@ -1250,3 +1250,13 @@ html { -webkit-tap-highlight-color: transparent; }
 .sig-row { grid-template-columns: minmax(0, 1fr); }
 .sig-row .bt-main > strong { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .sig-row .sig-chip { margin-left: auto; }
+
+/* Haber: piyasa nabzı ve takvim üstte; halving geri sayımı */
+.pulse[data-page="haber"] { order: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stat-halving { grid-column: span 2; }
+.hv-bar { height: 6px; border-radius: 3px; background: var(--surface-2); margin: 8px 0 4px; overflow: hidden; }
+.hv-bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; }
+.hv-note { font-size: 11.5px; }
+@media (max-width: 860px) {
+  .pulse[data-page="haber"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

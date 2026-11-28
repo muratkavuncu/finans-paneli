@@ -2604,6 +2604,32 @@
     aiBusy = false;
   }
 
+  // ---------- BTC halving geri sayımı (mempool.space; her 210.000 blokta bir) ----------
+  const btcAmt = (v) => v.toLocaleString('tr-TR', { maximumFractionDigits: 8 });
+  async function loadHalving() {
+    try {
+      const [hr, dr] = await Promise.all([
+        fetch('https://mempool.space/api/blocks/tip/height', { cache: 'no-store' }),
+        fetch('https://mempool.space/api/v1/difficulty-adjustment', { cache: 'no-store' }),
+      ]);
+      if (!hr.ok) throw new Error('HTTP ' + hr.status);
+      const height = +(await hr.text());
+      const adj = dr.ok ? await dr.json() : {};
+      if (!(height > 0)) return;
+      const next = (Math.floor(height / 210000) + 1) * 210000;
+      const left = next - height;
+      // Uzun vadede blok süresi 10 dakikaya döner; bu dönemin ortalaması makul aralıktaysa onu kullan
+      const sec = Math.min(660, Math.max(540, (adj.timeAvg || 600000) / 1000));
+      const when = new Date(Date.now() + left * sec * 1000);
+      const days = Math.round(left * sec / 86400);
+      $('hv-val').textContent = NF[0].format(days) + ' gün';
+      $('hv-sub').textContent = 'tahmini ' + when.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+      $('hv-bar').style.width = ((1 - left / 210000) * 100).toFixed(1) + '%';
+      $('hv-note').textContent = NF[0].format(left) + ' blok kaldı · blok ' + NF[0].format(next) + ' · ödül ' +
+        btcAmt(50 / Math.pow(2, next / 210000 - 1)) + ' → ' + btcAmt(50 / Math.pow(2, next / 210000)) + ' BTC';
+    } catch (err) { /* bir sonraki turda yeniden denenir */ }
+  }
+
   // ---------- RENDER sinyal pilotu ----------
   let sig = null;
   const dt = (ts) => new Date(ts * 1000).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -4132,6 +4158,8 @@
   safe(loadMarkets);
   setInterval(loadNews, 120000);
   safe(loadSignals);
+  safe(loadHalving);
+  setInterval(() => { if (page === 'haber' && !document.hidden) loadHalving(); }, 600000);
   setInterval(loadSignals, 120000);
   setInterval(() => { if (page === 'ai' && !document.hidden) loadAiData(); }, 300000);
   safe(loadOzPos);

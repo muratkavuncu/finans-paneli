@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MK Finans Paneli</title>
 <!-- Güvenlik: sayfa yalnızca aşağıda adı geçen adreslerden kod çalıştırır ve veri çeker -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.binance.com https://data-api.binance.vision https://fapi.binance.com wss://stream.binance.com:9443 wss://data-stream.binance.vision wss://fstream.binance.com wss://ws-feed-pro.btcturk.com https://api.coingecko.com https://api.alternative.me; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.binance.com https://data-api.binance.vision https://fapi.binance.com wss://stream.binance.com:9443 wss://data-stream.binance.vision wss://fstream.binance.com wss://ws-feed-pro.btcturk.com https://api.coingecko.com https://api.alternative.me https://mempool.space; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Kripto ve teknoloji piyasaları için canlı takip paneli">
 <meta name="theme-color" content="#0d131f">
@@ -137,6 +137,13 @@
       <div class="label">Sıradaki kritik veri</div>
       <div class="value" id="ev-val">—</div>
       <div class="sub" id="ev-sub">&nbsp;</div>
+    </div>
+    <div class="stat stat-halving">
+      <div class="label">BTC halving geri sayımı</div>
+      <div class="value" id="hv-val">—</div>
+      <div class="sub" id="hv-sub">&nbsp;</div>
+      <div class="hv-bar" aria-hidden="true"><i id="hv-bar"></i></div>
+      <div class="sub hv-note" id="hv-note">&nbsp;</div>
     </div>
   </section>
 
@@ -715,6 +722,14 @@
     <p class="hint events-note" id="tk-note"></p>
   </section>
 
+  <section class="panel" data-page="haber" aria-label="Ekonomik takvim">
+    <div class="panel-head">
+      <h2>Bu haftanın takvimi</h2>
+      <span class="hint">ABD verileri · senin saatinle</span>
+    </div>
+    <ul class="cal" id="cal"><li class="empty">Takvim yükleniyor…</li></ul>
+  </section>
+
   <section class="panel" data-page="haber" aria-label="Büyük olaylar">
     <div class="panel-head">
       <h2>Büyük olaylar</h2>
@@ -724,30 +739,20 @@
     <p class="hint events-note">Etki puanı (0-100): olay türü, kaç kaynağın yazdığı, yayılma hızı, kapsam ve ölçülen fiyat tepkisinden hesaplanır. "Tipik etki" bu tür olayların geçmişte çoğunlukla nasıl fiyatlandığını gösteren genel bir beklentidir; garanti ya da tavsiye değildir.</p>
   </section>
 
-  <div class="two" data-page="haber">
-    <section class="panel" aria-label="Gündem">
-      <div class="panel-head">
-        <h2>Gündem</h2>
-        <span class="hint" id="news-updated">Haberler yükleniyor…</span>
-      </div>
-      <div class="mood" id="mood" hidden>
-        <div class="mood-bar" aria-hidden="true"><i id="mood-pos"></i><i id="mood-neu"></i><i id="mood-neg"></i></div>
-        <p class="hint" id="mood-text"></p>
-      </div>
-      <input class="search" id="news-search" type="search" inputmode="search" autocomplete="off" spellcheck="false" placeholder="Haberlerde ara: başlık, açıklama, kaynak" aria-label="Haberlerde ara">
-      <div class="chips" id="news-filters" role="tablist" aria-label="Haber filtresi"></div>
-      <ol class="news" id="news"></ol>
-      <button type="button" class="more" id="news-more" hidden>Daha fazla göster</button>
-    </section>
-
-    <section class="panel" aria-label="Ekonomik takvim">
-      <div class="panel-head">
-        <h2>Bu haftanın takvimi</h2>
-        <span class="hint">ABD verileri · senin saatinle</span>
-      </div>
-      <ul class="cal" id="cal"><li class="empty">Takvim yükleniyor…</li></ul>
-    </section>
-  </div>
+  <section class="panel" data-page="haber" aria-label="Gündem">
+    <div class="panel-head">
+      <h2>Gündem</h2>
+      <span class="hint" id="news-updated">Haberler yükleniyor…</span>
+    </div>
+    <div class="mood" id="mood" hidden>
+      <div class="mood-bar" aria-hidden="true"><i id="mood-pos"></i><i id="mood-neu"></i><i id="mood-neg"></i></div>
+      <p class="hint" id="mood-text"></p>
+    </div>
+    <input class="search" id="news-search" type="search" inputmode="search" autocomplete="off" spellcheck="false" placeholder="Haberlerde ara: başlık, açıklama, kaynak" aria-label="Haberlerde ara">
+    <div class="chips" id="news-filters" role="tablist" aria-label="Haber filtresi"></div>
+    <ol class="news" id="news"></ol>
+    <button type="button" class="more" id="news-more" hidden>Daha fazla göster</button>
+  </section>
 
   <footer class="foot">
     <details class="refs" data-page="ozet">

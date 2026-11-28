@@ -299,6 +299,7 @@ AI_FEEDS = [
     ("MIT Technology Review", "https://www.technologyreview.com/topic/artificial-intelligence/feed", "haber"),
     ("IEEE Spectrum", "https://spectrum.ieee.org/feeds/topic/artificial-intelligence.rss", "haber"),
     ("The Decoder", "https://the-decoder.com/feed/", "haber"),
+    ("MarkTechPost", "https://www.marktechpost.com/feed/", "haber"),  # Çin ve açık kaynak model duyurularını iyi izliyor
     ("Simon Willison", "https://simonwillison.net/atom/everything/", "blog"),
     ("Hugging Face", "https://huggingface.co/blog/feed.xml", "resmi"),
     ("Google Research", "https://research.google/blog/rss/", "resmi"),
