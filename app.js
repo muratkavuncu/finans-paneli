@@ -2826,9 +2826,9 @@
       .sort((a, b) => (isR(b) - isR(a)) || (b.score - a.score)).slice(0, 3);
     let list = pick(86400);
     const older = !list.length;
-    if (older) list = pick(3 * 86400);  // son 24 saat boşsa (ör. hafta sonu) son günlerin önemlileri
-    $('oz-ev-title').textContent = older && list.length ? 'Son günlerin önemlileri' : 'Bugünün önemlileri';
-    if (!list.length) { box.appendChild(el('li', 'empty', 'Son günlerde büyük bir olay yok.')); return; }
+    if (older) list = pick(2 * 86400);  // son 24 saat boşsa (ör. hafta sonu) son 2 günün önemlileri (haber verisi 48 saatlik)
+    $('oz-ev-title').textContent = older && list.length ? 'Son 2 günün önemlileri' : 'Bugünün önemlileri';
+    if (!list.length) { box.appendChild(el('li', 'empty', 'Son 2 günde büyük bir olay yok.')); return; }
     list.forEach((e) => {
       const li = el('li');
       const a = el('a');
