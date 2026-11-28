@@ -218,6 +218,21 @@ def excerpt(text, title):
     return cut[:cut.rfind(" ")].rstrip(",;:- ") + "…"
 
 
+def fetch_head(url, limit=400 * 1024, timeout=20):
+    """Çok büyük akışın yalnızca başını okur (en yeni kayıtlar başta) ve son tam <item>'dan sonra XML'i kapatır."""
+    if not url.startswith("https://"):
+        raise ValueError("yalnızca https adresleri okunur")
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        if not resp.geturl().startswith("https://"):
+            raise ValueError("https dışına yönlendirme")
+        data = resp.read(limit)
+    end = data.rfind(b"</item>")
+    if end < 0:
+        raise ValueError("akışta kayıt yok")
+    return data[:end + len(b"</item>")] + b"</channel></rss>"
+
+
 def parse_feed(raw):
     # Varlık tanımı içeren XML işlenmez (bellek şişirme saldırılarına karşı)
     if b"<!ENTITY" in raw or b"<!entity" in raw:
@@ -300,6 +315,8 @@ AI_FEEDS = [
     ("IEEE Spectrum", "https://spectrum.ieee.org/feeds/topic/artificial-intelligence.rss", "haber"),
     ("The Decoder", "https://the-decoder.com/feed/", "haber"),
     ("MarkTechPost", "https://www.marktechpost.com/feed/", "haber"),  # Çin ve açık kaynak model duyurularını iyi izliyor
+    ("TechNode", "https://technode.com/feed/", "haber"),            # Çin teknoloji: Qwen, Doubao, Hunyuan, Kimi... (akış 12 MB; başı okunur)
+    ("Pandaily", "https://pandaily.com/feed/", "haber"),            # Çin teknoloji ve AI
     ("Simon Willison", "https://simonwillison.net/atom/everything/", "blog"),
     ("Hugging Face", "https://huggingface.co/blog/feed.xml", "resmi"),
     ("Google Research", "https://research.google/blog/rss/", "resmi"),
@@ -312,10 +329,14 @@ AI_FEEDS = [
     ("Ahead of AI", "https://magazine.sebastianraschka.com/feed", "blog"),
 ]
 AI_KIND = {f[0]: f[2] for f in AI_FEEDS}
+# Genel teknoloji yayınları: yalnızca AI ile ilgili başlıklar alınır (elektrikli araç, telefon vb. elenir)
+AI_FILTERED = {"TechNode", "Pandaily"}
+AI_HEAD_ONLY = {"TechNode"}
 AI_MAX_AGE = 7 * 86400
 AI_MAX = 220
 AI_RELEASE = compile_words([r"launch\w*", r"releas\w*", r"introduc\w*", r"announc\w*", r"unveil\w*", r"debut\w*", r"rolls? out",
-                            r"rolling out", r"ships?", r"shipping", r"open-?sourc\w*", r"previews?", r"now available", r"new", r"drops?"])
+                            r"rolling out", r"ships?", r"shipping", r"open-?sourc\w*", r"previews?", r"now available", r"new", r"drops",
+                            r"arriv\w*", r"is out", r"out now", r"lands?", r"meet", r"opens?"])
 AI_MODEL = compile_words([r"models?", r"gpt[\w.-]*", r"claude", r"gemini", r"llama", r"mistral", r"grok", r"deepseek", r"qwen",
                           r"sora", r"veo", r"imagen", r"opus", r"sonnet", r"haiku", r"gemma", r"phi-?\d\w*", r"nemotron", r"llms?",
                           r"weights", r"o\d(?:-\w+)?"])
@@ -326,8 +347,28 @@ AI_APP = compile_words([r"apps?", r"tools?", r"agents?", r"agentic", r"assistant
                         r"voice", r"music", r"search", r"glasses", r"devices?", r"api", r"sdk", r"how to", r"using", r"build\w*"])
 
 
-AI_NAMED = compile_words([r"gpt[\w.-]*", r"claude", r"gemini", r"llama", r"mistral", r"grok", r"deepseek", r"qwen", r"sora", r"veo",
-                          r"imagen", r"opus", r"sonnet", r"haiku", r"fable", r"gemma", r"nemotron", r"o\d(?:-\w+)?"])
+AI_NAMED = compile_words([r"gpt[\w.-]*", r"claude", r"gemini[\w.-]*", r"llama[\w.-]*", r"mistral", r"grok[\w.-]*", r"deepseek[\w.-]*",
+                          r"qwen[\w.-]*", r"sora[\w.-]*", r"veo[\w.-]*", r"imagen", r"opus", r"sonnet", r"haiku", r"fable", r"gemma[\w.-]*",
+                          r"nemotron", r"o\d(?:-\w+)?",
+                          # Çin laboratuvarları ve açık model aileleri
+                          r"kimi[\w.-]*", r"glm[\w.-]*", r"chatglm[\w.-]*", r"minimax[\w.-]*", r"hailuo[\w.-]*", r"ernie[\w.-]*",
+                          r"hunyuan[\w.-]*", r"doubao[\w.-]*", r"seedance[\w.-]*", r"seedream[\w.-]*", r"kling[\w.-]*", r"magi-?\d[\w.-]*",
+                          r"baichuan[\w.-]*", r"internlm[\w.-]*", r"intern-?vl[\w.-]*", r"mimo[\w.-]*", r"longcat[\w.-]*", r"ling-[\w.-]+",
+                          r"ring-[\w.-]+", r"step-?\d[\w.-]*", r"wan-?\d[\w.-]*", r"wan \d[\w.]*", r"yi-[\w.-]+", r"cogvideo\w*", r"cogview\w*",
+                          r"vidu[\w.-]*", r"olmo[\w.-]*", r"tülu[\w.-]*", r"tulu[\w.-]*", r"granite[\w.-]*", r"devstral[\w.-]*",
+                          r"codestral[\w.-]*", r"magistral[\w.-]*", r"mixtral[\w.-]*", r"pixtral[\w.-]*", r"phi-?\d[\w.-]*", r"flux[\w.-]*",
+                          r"hidream[\w.-]*", r"smollm[\w.-]*", r"jamba[\w.-]*", r"lfm-?\d[\w.-]*", r"namazu", r"sarvam[\w.-]*",
+                          r"hy\d[\w.-]*", r"joyai[\w.-]*"])
+# Aile adı hemen ardından sürüm/numara (ör. Qwen4, GLM-5.4, Kimi K3, DeepSeek V4): fiil olmasa da model haberidir
+AI_NAMEDNUM = re.compile(r"(?<![\w$])(?:gpt|claude|gemini|llama|grok|deepseek|qwen|veo|sora|gemma|kimi|glm|minimax|ernie|hunyuan|"
+                         r"doubao|seedance|seedream|kling|magi|mimo|longcat|olmo|granite|devstral|mistral|wan|step|phi|flux|hy)"
+                         r"[- ]?(?:[a-z]{1,2}[- ]?)?\d", re.I)
+AI_LABS_RE = compile_words([r"openai", r"anthropic", r"google", r"deepmind", r"meta", r"xai", r"mistral", r"deepseek", r"alibaba",
+                            r"baidu", r"tencent", r"bytedance", r"moonshot(?: ai)?", r"zhipu", r"z\.ai", r"minimax", r"nvidia",
+                            r"microsoft", r"apple", r"amazon", r"ant group", r"inclusionai", r"xiaomi", r"meituan", r"sakana(?: ai)?",
+                            r"cohere", r"ai2", r"allen ai", r"stepfun", r"01\.ai", r"kuaishou", r"sand\.ai", r"thinking machines",
+                            r"hugging ?face", r"stability ai", r"black forest labs", r"runway", r"luma"])
+AI_PARAMS = re.compile(r"(?<![\w.])\d+(?:\.\d+)?\s?[bt](?!\w)", re.I)  # parametre büyüklüğü: 30B, 1.5T
 AI_VERSION = re.compile(r"\d+(?:\.\d+)+|\b\d+(?:b|k)\b|-\d\b", re.I)
 AI_BUSINESS = compile_words([r"ipo", r"raises?", r"raised", r"funding", r"valuation", r"lawsuits?", r"sues?", r"sued", r"acquir\w+",
                              r"acquisition", r"deals?", r"billion", r"million", r"trillion", r"stake", r"layoffs?", r"regulat\w+",
@@ -364,14 +405,37 @@ AI_SERVICE = compile_words([r"apis?", r"pricing", r"priced", r"enterprise", r"su
                             r"credits", r"platform", r"sdk", r"developers?", r"customers?"])
 
 
+AI_REL = compile_words([r"ai", r"a\.i\.", r"aigc", r"llms?", r"models?", r"chatbots?", r"agents?", r"agentic", r"genai",
+                        r"generative", r"neural", r"gpus?", r"robots?", r"humanoids?", r"robotics", r"machine learning",
+                        r"inference", r"training", r"reasoning", r"multimodal", r"open-?sourc\w*", r"open[- ]weights?"])
+
+
+AI_MONEY = compile_words([r"ipo", r"raises?", r"raised", r"funding", r"valuation", r"lawsuits?", r"sues?", r"sued", r"acquir\w+",
+                          r"acquisition", r"layoffs?", r"antitrust", r"settlement", r"investors?"])
+
+
+def ai_relevant(title):
+    return bool(AI_REL.search(title) or AI_NAMED.search(title) or AI_NAMEDNUM.search(title))
+
+
 def ai_topic(title):
     """Başlıktaki kelimelere göre kaba konu etiketi; yanılabilir."""
+    # Para ve hukuk haberleri her durumda şirket/sektör: "Claude 5 launch sonrası değerleme" model haberi değildir
+    if AI_MONEY.search(title):
+        return "sektor"
+    # Adı ve sürümüyle geçen model (Qwen4, GLM-5.4, Seedance 2.5...) çıkış ya da sıralama haberi: "million-token" gibi
+    # sözcükler yüzünden şirket haberine düşmesin
+    if AI_NAMEDNUM.search(title) and (AI_RELEASE.search(title) or AI_BENCH.search(title) or AI_OPEN.search(title)):
+        return "model"
     if AI_BUSINESS.search(title):
         return "sektor"
     if AI_BENCH.search(title):
         return "benchmark"
-    if (AI_NAMED.search(title) and (AI_RELEASE.search(title) or AI_VERSION.search(title))) or \
-            (AI_MODEL.search(title) and AI_RELEASE.search(title)):
+    # Yalnızca genel "model" sözcüğü + "release/new" yetmez (ör. "release model", "AI models using light"):
+    # ayrıca adı bilinen bir model, bir AI laboratuvarı ya da parametre büyüklüğü (30B, 750B) gerekir
+    if (AI_NAMED.search(title) and (AI_RELEASE.search(title) or AI_VERSION.search(title) or AI_NAMEDNUM.search(title))) or \
+            (AI_MODEL.search(title) and AI_RELEASE.search(title) and
+             (AI_NAMED.search(title) or AI_PARAMS.search(title) or AI_LABS_RE.search(title))):
         return "model"
     if AI_OPEN.search(title) or AI_RELTITLE.match(title.strip()):
         return "acik"
@@ -390,9 +454,11 @@ def read_ai_feed(feed):
     name, url, kind = feed
     now = time.time()
     items = []
-    for title, link, ts, desc in parse_feed(fetch(url)):
+    for title, link, ts, desc in parse_feed(fetch_head(url) if name in AI_HEAD_ONLY else fetch(url)):
         ts = min(ts or now, now)
         if now - ts > AI_MAX_AGE or SKIP_RE.search(title):
+            continue
+        if name in AI_FILTERED and not ai_relevant(title):
             continue
         items.append({"id": hashlib.sha1(link.encode("utf-8")).hexdigest()[:12], "title": title[:240], "url": link,
                       "source": name, "kind": kind, "official": kind == "resmi", "ts": int(ts), "topic": ai_topic(title), "n": 1, "desc": desc})

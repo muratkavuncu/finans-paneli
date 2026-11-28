@@ -1671,7 +1671,10 @@
   const AI_LABS = [['OpenAI', /openai|chatgpt|\bgpt-?\d|\bsora\b|codex/i], ['Anthropic', /anthropic|claude/i],
     ['Google', /google|gemini|deepmind|\bveo\b|gemma/i], ['Meta', /\bmeta\b|\bllama\b/i], ['Microsoft', /microsoft|copilot/i],
     ['xAI', /\bxai\b|\bgrok\b/i], ['Nvidia', /nvidia/i], ['Apple', /\bapple\b/i], ['Amazon', /amazon|\baws\b|alexa/i],
-    ['Mistral', /mistral/i], ['DeepSeek', /deepseek/i], ['Alibaba', /alibaba|qwen/i]];
+    ['Mistral', /mistral|devstral|codestral|magistral/i], ['DeepSeek', /deepseek/i], ['Alibaba', /alibaba|qwen|\bwan[- ]?\d/i],
+    ['Moonshot', /moonshot|\bkimi\b/i], ['Zhipu (GLM)', /zhipu|\bz\.ai\b|\bglm[-\d]/i], ['MiniMax', /minimax|hailuo/i],
+    ['ByteDance', /bytedance|doubao|seedance|seedream/i], ['Baidu', /baidu|\bernie\b/i], ['Tencent', /tencent|hunyuan/i],
+    ['Kuaishou', /kuaishou|\bkling\b/i], ['Xiaomi', /xiaomi|\bmimo\b/i]];
   // "Sonra oku": yalnızca bu tarayıcıda saklanır
   let saved = [];
   try { saved = JSON.parse(load('fp.saved', '[]')); } catch (err) { saved = []; }
@@ -1727,8 +1730,8 @@
   function renderAiPulse(all) {
     document.querySelectorAll('#aip-topics button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === aiFilter)));
     document.querySelectorAll('#aip-labs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lab === aiLab)));
-    if (aiPulseKey === String(news.updated)) return;
-    aiPulseKey = String(news.updated);
+    if (aiPulseKey === news.updated + '|' + all.length) return;
+    aiPulseKey = news.updated + '|' + all.length;
     const now = Date.now() / 1000;
     countUp($('aip-day'), all.filter((n) => now - n.ts < 86400).length);
     countUp($('aip-off'), all.filter((n) => n.official).length);
@@ -1847,14 +1850,40 @@
     });
   }
 
+  // AA'ya son 7 günde giren dil modelleri: hiçbir yayın yazmasa da gündemin "Modeller" süzgecinde görünür.
+  // Aynı modelin düşünme seviyeleri tek satır olur; adı zaten bir haber başlığında geçiyorsa eklenmez.
+  function aaNewsItems(newsAi) {
+    if (typeof aaLLM !== 'function' || !aa) return [];
+    const now = Date.now() / 1000, titles = newsAi.map((n) => String(n.title).toLowerCase());
+    const byBase = new Map();
+    aaLLM().forEach((r) => {
+      const ts = relTs(r);
+      if (!ts || now - ts > 7 * 86400) return;
+      const base = String(r.name).replace(/\s*\(.*?\)\s*/g, ' ').trim();
+      const cur = byBase.get(base);
+      if (!cur || r.score > cur.score) byBase.set(base, Object.assign({}, r, { base, ts }));
+    });
+    return Array.from(byBase.values()).filter((r) => !titles.some((t) => t.includes(r.base.toLowerCase()))).map((r) => ({
+      id: 'aa-' + r.slug, title: r.base + ' Artificial Analysis sıralamasına girdi · zekâ ' + NF[1].format(r.score),
+      url: 'https://artificialanalysis.ai/models/' + encodeURIComponent(r.slug || ''), source: 'Artificial Analysis',
+      kind: 'haber', official: false, ts: Math.min(now, r.ts + 12 * 3600), topic: 'model', n: 1,
+      desc: r.org + ' · çıkış ' + new Date(r.ts * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }) +
+        (r.pout != null ? ' · 1M token $' + NF[2].format(r.pin || 0) + ' / $' + NF[2].format(r.pout) : ''),
+    }));
+  }
+  const aiAll = () => {
+    const base = news && Array.isArray(news.ai) ? news.ai : [];
+    return base.concat(aaNewsItems(base)).sort((a, b) => b.ts - a.ts);
+  };
+
   function renderAi() {
     if (!news) return;
-    const all = Array.isArray(news.ai) ? news.ai : [];
+    const all = aiAll();
     if (page === 'ai' && all.length) setTimeout(() => save('fp.aiSeen', String(all[0].ts)), 8000);
     renderAiPulse(all);
     renderOzAi();
     // Veri ve süzgeç değişmediyse listeyi yeniden kurma: canlandırma her iki dakikada bir baştan oynamasın
-    const key = news.updated + '|' + aiFilter + '|' + aiShown + '|' + aiLab + '|' + saved.length + '|' + aiQuery;
+    const key = news.updated + '|' + all.length + '|' + aiFilter + '|' + aiShown + '|' + aiLab + '|' + saved.length + '|' + aiQuery;
     if (key === aiKey) return;
     aiKey = key;
     document.querySelectorAll('#ai-filters button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.id === aiFilter)));
@@ -1894,7 +1923,7 @@
         toggleSaved(n);
         star.textContent = isSaved(n.id) ? '★' : '☆';
         star.setAttribute('aria-pressed', String(isSaved(n.id)));
-        aiKey = news.updated + '|' + aiFilter + '|' + aiShown + '|' + aiLab + '|' + saved.length + '|' + aiQuery;
+        aiKey = news.updated + '|' + all.length + '|' + aiFilter + '|' + aiShown + '|' + aiLab + '|' + saved.length + '|' + aiQuery;
         if (aiFilter === 'saved') { aiKey = ''; renderAi(); }
       });
       li.appendChild(star);
@@ -1964,6 +1993,7 @@
     } catch (err) { /* bir sonraki açılışta yeniden denenir */ }
   }
   function renderModels() {
+    if (news) renderAi();
     renderRanking();
     renderTimeline();
     renderCompare();
