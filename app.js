@@ -2608,54 +2608,105 @@
   let sig = null;
   const dt = (ts) => new Date(ts * 1000).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-  function renderSignals() {
-    if (!sig || !Array.isArray(sig.rules)) return;
-    const pilot = sig.rules.find((r) => r.id === sig.pilot_rule) || sig.rules[0];
-    const st = $('sig-state');
-    st.textContent = pilot.in ? 'İÇERİDE' : 'DIŞARIDA';
-    st.className = 'sig-big ' + (pilot.in ? 'pos' : '');
-    let line = pilot.name + ' · 4 saatlik mum';
-    if (pilot.in && pilot.open) line += ' · giriş ' + fmtPrice(pilot.open.in_p) + ' (' + dt(pilot.open.in_t) + ') · şu an ' + fmtPct(pilot.open.ret);
-    $('sig-line').textContent = line;
-    const s = pilot.signal;
-    $('sig-now').hidden = !s;
-    if (s) $('sig-now').textContent = 'Yeni sinyal: ' + s.side + ' · ' + dt(s.t) + ' kapanışında ' + fmtPrice(s.price);
-    $('sig-pilot').textContent = 'Pilot (' + new Date(sig.pilot_start * 1000).toLocaleDateString('tr-TR') + ' tarihinden beri): '
-      + pilot.pilot.trades + ' kapanmış işlem' + (pilot.pilot.trades ? ', toplam ' + fmtPct(pilot.pilot.ret) : '')
-      + (pilot.pilot_open ? ' · 1 açık işlem' : '');
-    $('sig-hold').textContent = 'Son ' + Math.round(sig.bars * 4 / 24) + ' günde hiç satmadan tutmak: ' + fmtPct(sig.hold.ret)
-      + ' (en büyük düşüş ' + fmtPct(sig.hold.dd) + ')';
+  const fx = (v) => 'x' + NF[v < 10 ? 2 : 1].format(v);
+  const day = (ts) => new Date(ts * 1000).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const yr = (ts) => new Date(ts * 1000).getFullYear();
+  const tlFmt = (v) => NF[0].format(v) + ' TL';
 
+  function drawCurve(svg, curve) {
+    svg.textContent = '';
+    if (!curve || curve.length < 2) { svg.hidden = true; return; }
+    svg.hidden = false;
+    const vals = curve.flatMap((c) => [c[1], c[2]]);
+    const lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), span = hi - lo || 1;
+    const path = (k) => curve.map((c, i) => (i ? 'L' : 'M') + (i / (curve.length - 1) * 300).toFixed(1) + ' ' + (66 - (c[k] - lo) / span * 62).toFixed(1)).join(' ');
+    svg.innerHTML = '<path class="hold" d="' + path(2) + '"/><path class="pilot" d="' + path(1) + '"/>';
+  }
+
+  function renderSignals() {
+    if (!sig || sig.v !== 2 || !Array.isArray(sig.rules)) return;
+    const rule = sig.rules.find((r) => r.id === sig.pilot_rule) || sig.rules[0];
+    const p = sig.pilot || {};
+    const st = $('sig-state');
+    st.textContent = p.in ? 'İÇERİDE' : 'DIŞARIDA';
+    st.className = 'sig-big ' + (p.in ? 'pos' : '');
+    $('sig-line').textContent = rule.name + ' · günlük kapanış (03:00) · ' + rule.desc;
+    const s = p.signal;
+    $('sig-now').hidden = !s;
+    if (s) {
+      $('sig-now').textContent = 'Yeni sinyal: ' + s.side + ' · ' + day(s.t - 86400) + ' kapanışı ' + fmtPrice(s.price) +
+        (s.price_tl ? ' (₺' + NF[2].format(s.price_tl) + ')' : '') + ' · işlem bugünkü açılıştan sayılır';
+    }
+    $('sig-risk').textContent = p.size
+      ? (p.in ? 'Açık pozisyon için' : '"AL" gelirse') + ' zarar-durdur ' + fmtPrice(p.stop) + ' (−%' + NF[1].format(p.stop_dist) +
+        ') · sermayenin en fazla %' + Math.round(sig.risk * 100) + ' riske girsin diye önerilen pozisyon payı: %' + p.size
+      : '';
+
+    // Kâğıt portföy
+    const cap = p.capital || 10000;
+    const pv = p.value || cap, hv = p.hold || cap;
+    const pr = (pv / cap - 1) * 100, hr = (hv / cap - 1) * 100;
+    $('sig-pv').textContent = tlFmt(pv);
+    $('sig-pv-sub').textContent = fmtPct(pr);
+    $('sig-pv-sub').className = 'sub ' + signClass(pr);
+    $('sig-hv').textContent = tlFmt(hv);
+    $('sig-hv-sub').textContent = fmtPct(hr);
+    $('sig-hv-sub').className = 'sub ' + signClass(hr);
+    drawCurve($('sig-curve'), p.curve);
+    const started = p.curve && p.curve.length;
+    $('sig-paper-note').textContent = NF[0].format(cap) + ' TL sanal sermaye, ' + day(p.start) + ' tarihinde başladı' +
+      (started ? '' : '; ilk günlük kapanış bekleniyor') + '. İçerideyken RENDER (USDT fiyatı × USD/TRY), ' +
+      'dışarıdayken 1 aylık TL vadeli faiz işler. Her sinyal ilk görüldüğü an kaydedilir.';
+    const tr = $('sig-trades');
+    tr.textContent = '';
+    (p.trades || []).slice().reverse().forEach((t) => {
+      const li = el('li');
+      li.appendChild(el('span', '', day(t.in_t) + ' al ₺' + NF[2].format(t.in_tl) +
+        (t.out_t ? ' → ' + day(t.out_t) + ' sat ₺' + NF[2].format(t.out_tl) : ' → açık')));
+      if (t.ret != null) li.appendChild(el('strong', signClass(t.ret), fmtPct(t.ret)));
+      tr.appendChild(li);
+    });
+    if (!tr.children.length) tr.appendChild(el('li', 'empty', 'Pilotta henüz işlem yok.'));
+
+    // Kurallar
+    const h = sig.hold;
+    const p1 = yr(sig.from) + '–' + yr(sig.split), p2 = yr(sig.split) + '–' + yr(sig.to);
+    const p1s = yr(sig.from) + '–' + String(yr(sig.split)).slice(2), p2s = yr(sig.split) + '–' + String(yr(sig.to)).slice(2);
+    $('sig-hold').textContent = 'Hiç satmadan tutmak: ' + p1 + ' ' + fx(h.p1) + ' · ' + p2 + ' ' + fx(h.p2) + ' · tümü ' + fx(h.all) +
+      ' (en büyük düşüş −%' + NF[0].format(-h.dd) + ') · TL olarak ' + fx(h.tl) + '. "x2" paranın iki katı, "x0,5" yarısı demek.';
     const list = $('sig-rules');
     list.textContent = '';
-    sig.rules.forEach((r) => {
-      const row = el('div', 'bt-row sig-row');
+    sig.rules.slice().sort((a, b) => (b.ok - a.ok) || (b.dd - a.dd)).forEach((r) => {
+      const row = el('div', 'bt-row sig-row' + (r.ok ? '' : ' sig-weak'));
       const left = el('span', 'bt-main');
       const head = el('strong', '', r.name);
       if (r.id === sig.pilot_rule) head.appendChild(el('span', 'tag', 'PİLOT'));
+      else if (r.ok) head.appendChild(el('span', 'tag tag-ok', 'AYAKTA'));
+      head.appendChild(el('span', 'sig-chip ' + (r.in ? 'in' : 'out'), r.in ? 'içeride' + (r.open ? ' ' + fmtPct(r.open.ret) : '') : 'dışarıda'));
       left.appendChild(head);
       left.appendChild(el('span', 'bt-desc', r.desc));
-      left.appendChild(el('span', 'bt-stats', r.hist.trades + ' işlem · ' + r.hist.wins + ' kazançlı · en büyük düşüş ' + fmtPct(r.hist.dd)
-        + ' · geçmiş toplam ' + fmtPct(r.hist.ret)));
-      const right = el('span', 'bt-side');
-      right.appendChild(el('span', 'sig-chip ' + (r.in ? 'in' : 'out'), r.in ? 'içeride' : 'dışarıda'));
-      if (r.in && r.open) right.appendChild(el('span', 'bt-vs ' + signClass(r.open.ret), fmtPct(r.open.ret)));
+      const nums = el('span', 'sig-nums');
+      [[p1s, fx(r.p1), r.p1 >= h.p1], [p2s + ' sınama', fx(r.p2), r.p2 >= h.p2], ['En büyük düşüş', '−%' + NF[0].format(-r.dd), r.dd >= h.dd]].forEach((c) => {
+        const b = el('span', 'sig-num');
+        b.appendChild(el('span', '', c[0]));
+        b.appendChild(el('b', c[2] ? 'pos' : 'neg', c[1]));
+        nums.appendChild(b);
+      });
+      left.appendChild(nums);
+      left.appendChild(el('span', 'bt-stats', r.trades + ' işlem, ' + r.wins + ' kazançlı · içeride geçen süre %' + r.exposure +
+        (r.near ? ' · komşu ayarlar sınamada ' + fx(r.near[0]) + '–' + fx(r.near[1]) : '') +
+        ' · TL olarak ' + fx(r.tl_dep) + ' (dışarıda vadeli), ' + fx(r.tl_usdt) + ' (dışarıda USDT)'));
       row.appendChild(left);
-      row.appendChild(right);
       list.appendChild(row);
     });
-
-    const tr = $('sig-trades');
-    tr.textContent = '';
-    const recent = (pilot.recent || []).slice().reverse();
-    if (!recent.length) tr.appendChild(el('li', 'empty', 'Henüz kapanmış işlem yok.'));
-    recent.forEach((t) => {
-      const li = el('li');
-      li.appendChild(el('span', '', dt(t.in_t) + ' al ' + fmtPrice(t.in_p) + ' → ' + dt(t.out_t) + ' sat ' + fmtPrice(t.out_p)));
-      li.appendChild(el('strong', signClass(t.ret), fmtPct(t.ret)));
-      tr.appendChild(li);
-    });
-    $('sig-updated').textContent = 'son mum: ' + dt(sig.candle);
+    $('sig-method').textContent = 'Karar günlük mum kapanınca (03:00) verilir, işlem ertesi açılıştan sayılır; her alım ve satımda %' +
+      NF[2].format(sig.cost * 100) + ' maliyet düşülür. Ayarlar ' + p1 + ' döneminde seçilmiş sayılır, ' + p2 +
+      ' dönemi dokunulmadan sınamadır. "Ayakta" ölçütü: tüm dönemde tutmaktan iyi, sınamada paranın en az yarısını korumuş ' +
+      've komşu ayarları da korumuş. Pilot, ayakta kalanlardan en büyük düşüşü en küçük olandır ve sonradan değiştirilmez. ' +
+      'Bu kuralların hiçbiri yükselişte tutmayı geçmedi; işe yaradıkları yer düşüşte zararı sınırlamak. ' +
+      "RENDER'ın Temmuz 2024 öncesi geçmişi eski RNDR paritesinden gelir; 2024 öncesi mevduat faizleri yaklaşıktır. " +
+      'Kâğıt üstünde denemedir; emir vermez, tavsiye değildir.';
+    $('sig-updated').textContent = 'son kapanış: ' + day(sig.candle - 86400);
   }
 
   async function loadSignals() {

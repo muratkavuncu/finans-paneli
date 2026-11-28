@@ -375,32 +375,34 @@ def daily_summary(events, calendar, prices, sent, now):
 
 
 def signal_alert(sig, sent, now):
-    """RENDER sinyal pilotu: seçili kuralın durumu değişince bir kez bildirir (bkz. signals.py)."""
-    if not sig:
+    """RENDER sinyal pilotu: pilot kuralın günlük kapanışta durumu değişince bir kez bildirir (bkz. signals.py)."""
+    if not sig or sig.get("v") != 2:
         return 0
+    pilot = sig.get("pilot") or {}
     rule = next((r for r in sig.get("rules", []) if r["id"] == sig.get("pilot_rule")), None)
-    s = rule and rule.get("signal")
-    if not s or now - s["t"] > 4 * 3600:
-        return 0  # sinyal yok ya da bir mumdan eski
-    key = "s:%s:%d" % (rule["id"], s["t"])
+    s = pilot.get("signal")
+    if not rule or not s or now - s["t"] > 12 * 3600:
+        return 0  # sinyal yok ya da yarım günden eski
+    key = "s2:%s:%d" % (rule["id"], s["t"])
     if key in sent:
         return 0
     buy = s["side"] == "AL"
-    hist, hold = rule["hist"], sig["hold"]
-    days = round(sig["bars"] * 4 / 24)
-    tl = tl_text()
-    lines = ["Kural: %s · 4 saatlik mum" % rule["name"],
-             "Fiyat: %s%s" % (money(sig["price"]), (" · " + tl) if tl else "")]
-    if not buy and rule.get("open"):
-        lines.append("Kapanan işlemin sonucu (maliyet dahil): %s" % pct(rule["open"]["ret"]))
-    lines.append("Geçmiş (%d gün): %d işlem, %d kazançlı, toplam %s · hiç satmadan tutmak %s"
-                 % (days, hist["trades"], hist["wins"], pct(hist["ret"]), pct(hold["ret"])))
-    pilot = rule["pilot"]
-    lines.append("Pilot başından beri: %d işlem%s" % (pilot["trades"], (", toplam " + pct(pilot["ret"])) if pilot["trades"] else ""))
-    if hist["ret"] <= 0:
-        lines.append("Uyarı: bu kural geçmişte kâr etmedi; yalnızca tutmaktan az kaybettirdi." if hist["ret"] > hold["ret"]
-                     else "Uyarı: bu kural geçmişte kâr etmedi.")
-    lines.append("Kağıt üstünde deneme; karar senin.")
+    lines = ["Kural: %s · günlük kapanış" % rule["name"],
+             "Kapanış: %s%s" % (money(s["price"]), (" · ₺%.2f" % s["price_tl"]).replace(".", ",") if s.get("price_tl") else "")]
+    if buy and pilot.get("size"):
+        lines.append("Zarar-durdur %s (-%%%s) · sermayenin en fazla %%%d riske girsin diye önerilen pozisyon payı: %%%d"
+                     % (money(pilot["stop"]), str(pilot["stop_dist"]).replace(".", ","), round(sig.get("risk", 0.02) * 100), pilot["size"]))
+    if not buy:
+        last = (pilot.get("trades") or [None])[-1]
+        if last and not last.get("out_t") and last.get("in_tl") and s.get("price_tl"):
+            lines.append("Açık işlemin şu anki sonucu: %s" % pct((s["price_tl"] / last["in_tl"] - 1) * 100))
+    h = sig["hold"]
+    lines.append("Geçmiş 5 yıl: kural x%.2f, tutmak x%.2f · sınama döneminde kural x%.2f, tutmak x%.2f"
+                 % (rule["all"], h["all"], rule["p2"], h["p2"]).replace(".", ","))
+    cap = pilot.get("capital") or 10000
+    lines.append("Kâğıt portföy: %s TL (aynı parayla tutmak %s TL)" % (format(round(pilot.get("value") or cap), ",").replace(",", "."),
+                                                                     format(round(pilot.get("hold") or cap), ",").replace(",", ".")))
+    lines.append("Kâğıt üstünde deneme; karar senin.")
     if send("RENDER sinyali: %s (pilot)" % s["side"], "\n".join(lines), priority=4,
             tags=["green_circle" if buy else "red_circle"]):
         sent[key] = int(now)
