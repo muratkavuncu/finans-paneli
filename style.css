@@ -1314,3 +1314,16 @@ html { -webkit-tap-highlight-color: transparent; }
 html, body { touch-action: manipulation; }
 /* iOS, 16 pikselden küçük yazılı kutuya dokununca sayfayı kendiliğinden yakınlaştırır */
 input, select, textarea, .search, .cmp-pick select { font-size: 16px; }
+
+/* Etki sistemi v2: seviye rozeti, güçlü tepki, karne */
+.event-score.lvl { font-size: 11px; letter-spacing: .01em; width: 52px; height: 52px; }
+.oz-score.lvl { font-size: 10.5px; padding: 6px 0; }
+.react.strong { font-weight: 700; outline: 1px solid currentColor; }
+.karne { margin-top: 12px; background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
+.karne .label { margin-bottom: 6px; }
+.karne-rows { display: grid; gap: 4px; }
+.karne-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; font-size: 13px; }
+.karne-row strong { font-variant-numeric: tabular-nums; min-width: 4.2em; text-align: right; }
+.karne-row strong.pos { color: var(--up); }
+.karne-row.base { color: var(--muted); border-top: 1px solid var(--line); padding-top: 4px; }
+.karne .hint { margin: 8px 0 0; font-size: 12px; }

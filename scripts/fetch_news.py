@@ -650,20 +650,38 @@ def main():
         item["outlet"] = OUTLET[item["source"]]
         item["official"] = item["outlet"] in OFFICIAL
     markets_path = os.path.join(os.path.dirname(OUT) or ".", "markets.json")
-    events = impact.analyze(items, markets_path)
+    # Aynı hikâye turlar arasında aynı kimliği korur (kayıt ve bildirimde tekrar olmasın)
+    now = time.time()
+    prev_stories = {}
+    for e in prev_log:
+        if e.get("story") and now - e.get("ts", 0) < 72 * 3600:
+            old = prev_stories.get(e["story"])
+            if not old or e["ts"] > old[1]:
+                prev_stories[e["story"]] = (e["id"], e["ts"])
+    events = impact.analyze(items, markets_path, prev_stories)
     for item in items:
         # "Önemli" rozeti yalnızca A seviye kaynağa ya da birden çok kaynağın teyidine verilir
         item["hot"] = bool(HOT_RE.search(item["title"])) and (item.get("tier") == "A" or item["conf"] >= 2)
     now = time.time()
-    top = [e for e in events if e["score"] >= 45 and now - e["ts"] <= 48 * 3600][:8]
+    # Panelde: orta ve yüksek önemli hikâyeler (son haberi 48 saat içinde), önem sırasıyla
+    top = [e for e in events if e["score"] >= 45 and now - e["last"] <= 48 * 3600][:8]
 
-    # Olay kaydı: ileride "bu türden olaylardan sonra fiyat ne yaptı" istatistiği için
+    # Olay kaydı: hikâye başına tek kayıt; yeni haber gelince güncellenir (karne ve "sonra ne oldu" için)
     log = {e["id"]: e for e in prev_log}
     for e in events:
-        if e["score"] >= 55 and e["id"] not in log:
-            log[e["id"]] = {"id": e["id"], "ts": e["ts"], "type": e["type"], "score": e["score"],
-                            "title": e["title"], "assets": e["assets"], "cat": e["cat"]}
+        if e["score"] < 45:
+            continue
+        rec = log.get(e["id"]) or {"id": e["id"], "ts": e["ts"]}
+        rec.update({"story": e["story"], "type": e["type"], "title": e["title"], "assets": e["assets"], "cat": e["cat"],
+                    "score": max(rec.get("score", 0), e["score"]), "n": max(rec.get("n", 0), e["n"]), "ts": min(rec["ts"], e["ts"])})
+        rec["lvl"] = impact.level_of(rec["score"])[0]
+        log[e["id"]] = rec
     log_out = sorted(log.values(), key=lambda e: e["ts"])[-3000:]
+    try:
+        karne = impact.karne(log_out, impact.Prices(markets_path).candles("BTC", "1h", 1000), now)
+    except Exception as exc:
+        karne = None
+        print("HATA karne", repr(exc)[:160], file=sys.stderr)
 
     try:
         calendar = read_calendar()
@@ -672,7 +690,8 @@ def main():
         print("HATA takvim", repr(exc)[:160], file=sys.stderr)
         calendar = prev.get("calendar", [])
 
-    out = {"updated": int(time.time()), "items": items, "events": top, "calendar": calendar, "ai": ai, "errors": errors}
+    out = {"updated": int(time.time()), "items": items, "events": top, "calendar": calendar, "ai": ai, "errors": errors,
+           "karne": karne}
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(",", ":"))

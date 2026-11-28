@@ -25,9 +25,9 @@ PANEL = "https://muratkavuncu.github.io/finans-paneli/"
 
 # --- Haber
 # Kullanıcı isteği (15.11.2026): bildirim az olsun, yalnızca büyük olaylarda gelsin; öncelik RENDER.
-NEWS_MIN_SCORE = 75          # teyitli olay bildirimi için en düşük etki puanı ("çok yüksek" düzeyi)
+NEWS_MIN_SCORE = 65          # teyitli olay bildirimi için en düşük önem puanı ("Yüksek önem"; etki sistemi v2)
 DAILY_CAP = 5                # günde en fazla bu kadar haber/BTC bildirimi (RENDER ve sabah özeti hariç)
-CAP_BYPASS_SCORE = 90        # bu puanın üstündeki olay günlük sınıra takılmaz
+CAP_BYPASS_SCORE = 78        # bu puanın üstündeki olay günlük sınıra takılmaz
 NEWS_MAX_AGE = 3 * 3600      # bundan eski olay için bildirim gitmez
 EARLY_MAX_AGE = 45 * 60      # erken uyarı yalnızca taze haber için
 NEWS_PER_RUN = 3
@@ -159,7 +159,10 @@ def news_body(e, prices, now, confirmed):
     if not e["up"] and not e["down"]:
         lines.append(e["why"])
     if e["react"]:
-        lines.append("Haberden beri: " + "  ".join(r["k"] + " " + pct(r["pct"]) for r in e["react"]))
+        lines.append("Haberden beri: " + "  ".join(r["k"] + " " + pct(r["pct"]) + (" (normalin %s katı)" % str(r["x"]).replace(".", ",")
+                                                                         if r.get("x") else "") for r in e["react"]))
+    if e.get("why_level"):
+        lines.append(e["why_level"])
     line = now_line(prices, now)
     if line:
         lines.append(line)
@@ -192,7 +195,7 @@ def price_alerts(events, prices, sent, now):
         else:
             continue
         lines = ["Fiyat: " + money(data[-1][1]) + ((" · " + tl_text()) if sym == "RENDER" and tl_text() else "")]
-        cause = [e for e in events if now - e["ts"] <= 3600 and not e.get("preview") and e["score"] >= 40
+        cause = [e for e in events if now - e.get("last", e["ts"]) <= 3600 and not e.get("preview") and e["score"] >= 40
                  and (e["cat"] == "makro" or sym in e["assets"] or (e["cat"] == "kripto" and not e["assets"]))]
         if cause:
             lines.append("Son 1 saatin öne çıkan haberi (neden olduğu kesin değil): %s (%s)" % (cause[0]["title"], cause[0]["source"]))
@@ -356,10 +359,10 @@ def daily_summary(events, calendar, prices, sent, now):
             lines.append("%s %s · 24 sa %s%s" % (sym, money(data[-1][1]), pct((day[sym] - 1) * 100), extra))
     if "RENDER" in day and "BTC" in day:
         lines.append("RENDER, BTC'ye göre 24 sa %s" % pct((day["RENDER"] / day["BTC"] - 1) * 100))
-    top = [e for e in events if now - e["ts"] <= 12 * 3600 and not e.get("preview") and e["score"] >= 45][:3]
+    top = [e for e in events if now - e.get("last", e["ts"]) <= 12 * 3600 and not e.get("preview") and e["score"] >= 45][:3]
     if top:
         lines.append("Gece öne çıkanlar:")
-        lines.extend("• (etki %d) %s" % (e["score"], e["title"][:110]) for e in top)
+        lines.extend("• (%s) %s" % (e.get("level_label", "etki %d" % e["score"]).replace(" önem", ""), e["title"][:110]) for e in top)
     else:
         lines.append("Gece büyük bir olay kaydedilmedi.")
     today = [ev for ev in calendar if ev.get("impact") == "High" and now <= ev["ts"] < now + 18 * 3600]
@@ -433,10 +436,11 @@ def run(events, calendar, prices, state, signal=None):
     for e in events:
         if news_sent >= NEWS_PER_RUN:
             break
-        age = now - e["ts"]
+        # Hikâye: yaşı son haberine göre; aynı hikâye için tekrar bildirim gitmez (kimlik turlar arasında korunur)
+        age = now - e.get("last", e["ts"])
         if e.get("preview") or age > NEWS_MAX_AGE:
             continue
-        tkey = e["type"] + ":" + (e["assets"][0] if e["assets"] else "-")
+        tkey = e.get("story") or (e["type"] + ":" + (e["assets"][0] if e["assets"] else "-"))
         is_render = "RENDER" in e.get("assets", []) or "RENDER" in e.get("tags", [])
         if not is_render and budget_left(sent, now) <= 0 and e["score"] < CAP_BYPASS_SCORE:
             continue
@@ -451,8 +455,8 @@ def run(events, calendar, prices, state, signal=None):
             if "n:" + e["id"] in sent or recent("N:" + tkey, TYPE_COOLDOWN):
                 continue
             was_early = "e:" + e["id"] in sent or recent("E:" + tkey, TYPE_COOLDOWN)
-            title = ("Teyit edildi · %s · etki %d" if was_early else "%s · etki %d") % (e["type_label"], e["score"])
-            if send(title, news_body(e, prices, now, True), priority=5 if e["score"] >= 85 else 4,
+            title = ("Teyit edildi · %s · %s" if was_early else "%s · %s") % (e["type_label"], e.get("level_label", "etki %d" % e["score"]))
+            if send(title, news_body(e, prices, now, True), priority=5 if e["score"] >= CAP_BYPASS_SCORE else 4,
                     tags=["rotating_light"], news_url=e["url"]):
                 sent["n:" + e["id"]] = sent["N:" + tkey] = int(now)
                 news_sent += 1

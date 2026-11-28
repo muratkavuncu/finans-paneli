@@ -6,6 +6,7 @@ Puan (0-100) beş parçadan oluşur:
 "Tipik etki" listeleri, olay türlerinin geçmişte çoğunlukla nasıl fiyatlandığına dair genel
 kabullerdir; tahmin ya da tavsiye değildir. Piyasa beklentiyi önceden fiyatladıysa tersi görülebilir.
 """
+import hashlib
 import json
 import re
 import urllib.request
@@ -248,6 +249,46 @@ class Prices:
                 self.cache[ckey] = []
         return self.cache[ckey]
 
+    def react(self, key, ts):
+        """Olaydan sonraki REACT_HOURS saatteki hareket ve bunun olağan hareketin kaç katı olduğu.
+
+        Dönüş: (yüzde, pencere doldu mu, kat) ya da None. Kat: aynı süredeki tipik (medyan) mutlak hareketin katı.
+        Kripto 7/24 ölçülür. Hisse ve endekste yalnızca olay seans içindeyse ölçülür; gece ve hafta sonu boşluğu
+        habere yazılmaz.
+        """
+        data = self.series(key)
+        if len(data) < 20:
+            return None
+        step = min(data[i + 1][0] - data[i][0] for i in range(len(data) - 1)) or 300
+        span = max(1, int(REACT_HOURS * 3600 / step))
+        base = None
+        for idx, (t, _) in enumerate(data):
+            if t > ts:
+                break
+            base = idx
+        if base is None:
+            return None
+        stock = key in self.markets
+        if stock and ts - data[base][0] > step:
+            return None  # olay anında seans kapalıydı
+        end = min(base + span, len(data) - 1)
+        if end == base:
+            return None
+        if stock and data[end][0] - data[base][0] > span * step + 3600:
+            end = base + next((k for k in range(1, end - base + 1) if data[base + k][0] - data[base + k - 1][0] > step * 2), end - base + 1) - 1
+            if end <= base:
+                return None
+        pct = (data[end][1] / data[base][1] - 1) * 100
+        moves = []
+        for i in range(0, len(data) - span):
+            if stock and data[i + span][0] - data[i][0] > span * step + 60:
+                continue  # seans arası boşluk içeren pencere taban hesabına girmez
+            moves.append(abs(data[i + span][1] / data[i][1] - 1) * 100)
+        moves.sort()
+        typical = moves[len(moves) // 2] if moves else 0
+        x = round(abs(pct) / typical, 1) if typical > 0 else None
+        return round(pct, 2), end - base >= span, x
+
     def move(self, key, ts):
         """Olaydan sonraki ilk REACT_HOURS saatteki yüzde değişim: (yüzde, pencere doldu mu) ya da None.
 
@@ -269,43 +310,147 @@ class Prices:
         return round((data[end][1] / data[base][1] - 1) * 100, 2), end - base >= span
 
 
-def analyze(items, markets_path):
-    """Haberlere conf ve score ekler; büyük olayların listesini döndürür."""
+# ---------------- Etki sistemi (sürüm 2) ----------------
+# Olay = hikâye: aynı tür ailesi ve aynı ana özne 48 saat boyunca tek olaydır; yeni haber gelince olay güncellenir.
+# Önem (0-100 ve Yüksek/Orta/Düşük): olay türü + bağımsız yayın sayısı + büyük yayın teyidi + resmi kaynak + hız.
+# Piyasa tepkisi önemden ayrıdır: olaydan sonraki hareketin olağan hareketin kaç katı olduğu.
+FAMILY = {"fed_cut": "fed", "fed_hike": "fed", "fed": "fed", "infl_hot": "infl", "infl_cool": "infl", "infl": "infl",
+          "earn_good": "earn", "earn_bad": "earn", "earn": "earn", "etf_yes": "etf", "etf_no": "etf", "etf": "etf",
+          "etf_flow": "etf", "reg_bad": "reg", "reg_good": "reg"}
+US_TERMS = words(r"fed", r"fomc", r"powell", r"federal reserve", r"american", r"america", r"abd", r"treasury", r"waller",
+                 r"williams", r"jefferson", r"bowman", r"barr", r"goolsbee", r"kashkari", r"logan", r"hammack", r"daly", r"musalem",
+                 r"schmid", r"bostic", r"harker", r"collins", r"barkin", r"miran", r"warsh", r"hassett", r"bls", r"wall street",
+                 r"nasdaq", r"s&p", r"dow", r"white house", r"trump")
+US_CS = re.compile(r"(?<![\w$])(?:US|U\.S\.|USA|U\.S)(?![\w])")
+GLOBAL_RATES = dict(id="global_rates", label="Küresel faiz gündemi", w=16, wide=True, up=[], down=[],
+                    why="Kaynağı belli bir merkez bankası değil; tek başına piyasaya etkisi genelde sınırlıdır.")
+EXPLAINER = words(r"what to know", r"everything (?:we|you) (?:know|need to know)", r"what we know", r"what do we know",
+                  r"explainer", r"explained", r"the big picture", r"how .{1,40} could", r"why .{1,40} matters", r"q&a",
+                  r"bilmeniz gereken\w*", r"neler biliniyor", r"why", r"neden", r"could", r"might", r"podcast", r"newsletter")
+NOUN_STOP = set("""The A An And Or Of To In On For With From At By As After Before Over Into Amid Why How What When Who Is Are
+Was Be It This That New Says Say Will Has Have Its Than Up Down Out About More Report Reports Breaking Update Live Analysis
+Opinion Exclusive Watch Video Podcast Daily Weekly Today Here December November October January February March April May
+June July August September Monday Tuesday Wednesday Thursday Friday Saturday Sunday US U.S. AI CEO""".split())
+LEVELS = [(65, "yuksek", "Yüksek önem"), (45, "orta", "Orta önem"), (0, "dusuk", "Düşük önem")]
+
+
+def level_of(score):
+    return next((k, label) for floor, k, label in LEVELS if score >= floor)
+
+
+def proper_noun(titles):
+    """Başlıklarda en sık geçen özel ad (cümle başı hariç): hikâyenin öznesi."""
+    count = defaultdict(int)
+    for t in titles:
+        for idx, w in enumerate(re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü][\w.&-]+", t)):
+            if idx == 0 or not w[0].isupper() or w in NOUN_STOP or len(w) < 3:
+                continue
+            count[w.strip(".").lower()] += 1
+    if not count:
+        return ""
+    best = max(count.items(), key=lambda kv: kv[1])
+    return best[0] if best[1] >= 1 else ""
+
+
+def classify(group):
+    """Bir haber grubunun türünü, öznesini ve hikâye anahtarını çıkarır."""
+    titles = [i["title"] for i in group]
+    best, best_hits = None, 0
+    for play in PLAYBOOK:
+        hits = sum(1 for t in titles if play["rx"].search(t))
+        if hits > best_hits:
+            best, best_hits = play, hits
+    if best and best["id"] in OPPOSITES:
+        other, generic = OPPOSITES[best["id"]]
+        if any(PLAY[other]["rx"].search(t) for t in titles):
+            best = PLAY[generic]
+    foreign = bool(best and best["id"] in US_ONLY and any(FOREIGN.search(t) for t in titles))
+    # Fed/enflasyon/istihdam türü yalnızca ABD bağlamı varsa: "merkez bankaları faiz artırıyor" küresel gündemdir
+    if best and best["id"] in US_ONLY and not foreign and not any(US_TERMS.search(t) or US_CS.search(t) for t in titles):
+        best = GLOBAL_RATES
+    need = max(1, (len(group) + 1) // 2)
+    counts = {}
+    for coin in COIN_TAGS:
+        counts[coin] = sum(1 for i in group if coin in i["tags"])
+    for name, rx in COMPANY_RE.items():
+        counts[name] = sum(1 for t in titles if rx.search(t))
+    assets = sorted([k for k, v in counts.items() if v >= need], key=lambda k: -counts[k])
+    if best is None:
+        key = None
+    else:
+        fam = FAMILY.get(best["id"], best["id"])
+        if foreign:
+            key = fam + "|abd-disi"
+        elif best is GLOBAL_RATES:
+            key = None  # kaynağı belirsiz faiz/enflasyon haberleri tek torbada birleştirilmez
+        elif best["wide"] and not assets:
+            key = fam + "|" + ("abd" if best["id"] in US_ONLY or fam == "fed" else "genel")
+        elif assets:
+            key = fam + "|" + assets[0].lower()
+        else:
+            key = None  # öznesi belirsiz şirket/kripto haberi: başka kümeyle birleştirilmez
+    return {"best": best, "foreign": foreign, "assets": assets, "key": key, "size": len(group)}
+
+
+def loose_key(best, titles):
+    """Birleştirilmeyen kümenin turlar arası kararlı anahtarı: tür + en sık iki anahtar kelime."""
+    count = defaultdict(int)
+    for t in titles:
+        for w in keywords(t):
+            count[w] += 1
+    top = sorted(count.items(), key=lambda kv: (-kv[1], kv[0]))[:2]
+    return (best["id"] if best else "x") + "|" + "-".join(w for w, _ in top)
+
+
+def analyze(items, markets_path, prev_stories=None):
+    """Haberlere conf ve score ekler; hikâye bazında büyük olayların listesini döndürür.
+
+    prev_stories: {hikâye anahtarı: (olay kimliği, ilk zaman)} — önceki turlardan; aynı hikâye aynı kimliği korur.
+    """
     prices = Prices(markets_path)
-    events = []
+    prev_stories = prev_stories or {}
+    # 1) Başlık benzerliğiyle küme, 2) aynı hikâye anahtarlı kümeleri birleştir
+    merged = {}
+    loose = []
     for group in clusters(items):
+        meta = classify(group)
+        if meta["key"]:
+            merged.setdefault(meta["key"], []).append((group, meta))
+        else:
+            loose.append((group, meta))
+    units = []
+    for key, parts in merged.items():
+        group = [i for g, _ in parts for i in g]
+        # Tür: en büyük kümenin türü (eşitse ağırlığı yüksek olan); özne ve ABD dışı bilgisi anahtardan gelir
+        lead_meta = max((m for _, m in parts), key=lambda m: (m["size"], m["best"]["w"]))
+        assets = sorted({a for _, m in parts for a in m["assets"]}, key=lambda a: -sum(a in m["assets"] for _, m in parts))
+        units.append((group, lead_meta["best"], key.endswith("|abd-disi"), assets, key))
+    for group, meta in loose:
+        units.append((group, meta["best"], meta["foreign"], meta["assets"], loose_key(meta["best"], [i["title"] for i in group])))
+
+    events = []
+    for group, best, foreign, assets, key in units:
         group.sort(key=lambda i: i["ts"])
-        first_ts = group[0]["ts"]
-        sources = []
+        titles = [i["title"] for i in group]
+        first_ts, last_ts = group[0]["ts"], group[-1]["ts"]
+        sources, a_sources = [], set()
         for item in group:
             name = item.get("outlet") or item["source"]
             if name not in sources:
                 sources.append(name)
-        tier_a = [i for i in group if i.get("tier") == "A"]
-        lead = (tier_a or group)[0]
+            if item.get("tier") == "A":
+                a_sources.add(name)
+        is_prev = lambda t: bool(PREVIEW.search(t) or EXPLAINER.search(t))
+        news_items = [i for i in group if not is_prev(i["title"])]
+        preview = not news_items  # grubun tamamı yorum/ön izleme
+        cand = news_items or group
+        # Başlık: hikâyeyi en iyi özetleyen haber (grubun ortak kelimelerini en çok taşıyan), büyük yayın önde
+        common = defaultdict(int)
+        for i in group:
+            for w in keywords(i["title"]):
+                common[w] += 1
+        lead = max(cand, key=lambda i: (i.get("tier") == "A", sum(common[w] for w in keywords(i["title"])), -i["ts"]))
         tags = sorted({t for i in group for t in i["tags"]})
-        titles = [i["title"] for i in group]
-
-        best, best_hits = None, 0
-        for play in PLAYBOOK:
-            hits = sum(1 for t in titles if play["rx"].search(t))
-            if hits > best_hits:
-                best, best_hits = play, hits
-        if best and best["id"] in OPPOSITES:
-            other, generic = OPPOSITES[best["id"]]
-            if any(PLAY[other]["rx"].search(t) for t in titles):
-                best = PLAY[generic]
-        foreign = bool(best and best["id"] in US_ONLY and any(FOREIGN.search(t) for t in titles))
-        preview = bool(PREVIEW.search(lead["title"]))
-
-        # Varlıklar: başlıkların en az yarısında geçenler, en çok geçen önce
-        need = max(1, (len(group) + 1) // 2)
-        counts = {}
-        for coin in COIN_TAGS:
-            counts[coin] = sum(1 for i in group if coin in i["tags"])
-        for name, rx in COMPANY_RE.items():
-            counts[name] = sum(1 for t in titles if rx.search(t))
-        assets = sorted([k for k, v in counts.items() if v >= need], key=lambda k: -counts[k])
         coins = [x for x in assets if x in COIN_TAGS]
         companies = [x for x in assets if x in COMPANIES]
         tickers = [COMPANIES[n][1] for n in companies if COMPANIES[n][1]]
@@ -313,15 +458,30 @@ def analyze(items, markets_path):
         is_tech = bool(tickers) or lead["cat"] == "teknoloji"
         wide = bool(best and best["wide"] and not foreign)
 
+        # Önem: fiyat hareketi girmez
         pts_type = best["w"] if best else 8
         if foreign or preview:
-            pts_type = pts_type // 2
-        pts_conf = min(25, {1: 0, 2: 10, 3: 16, 4: 20}.get(len(sources), 24) + (4 if tier_a else 0))
+            pts_type //= 2
+        n = len(sources)
+        pts_conf = 0 if n == 1 else 12 if n == 2 else 18 if n == 3 else 24 if n <= 5 else 30
+        pts_a = 6 if len(a_sources) >= 2 else 3 if a_sources else 0
+        official = any(i.get("official") for i in group)
+        pts_off = 8 if official else 0
         early = {i.get("outlet") or i["source"] for i in group if i["ts"] - first_ts <= 3600}
-        pts_speed = 10 if len(early) >= 3 else 5 if len(early) == 2 else 0
-        pts_scope = 10 if wide else 8 if "BTC" in coins else 6 if len(assets) >= 2 else 3
+        pts_speed = 6 if len(early) >= 3 else 3 if len(early) == 2 else 0
+        score = min(100, pts_type + pts_conf + pts_a + pts_off + pts_speed)
+        level, level_label = level_of(score)
+        for item in group:
+            item["conf"] = n
+            item["score"] = score
 
-        # Tepki yalnızca olayla doğrudan ilgili göstergede ölçülür
+        if not best:
+            if "RENDER" not in tags:
+                continue
+            best = RENDER_PLAY  # kural kitabında karşılığı olmasa da RENDER haberi olay sayılır (bildirim için)
+            key = "render|" + key.split("|", 1)[-1]
+
+        # Piyasa tepkisi: yalnızca olayla doğrudan ilgili göstergede, olağan hareketle karşılaştırmalı
         if wide:
             watch = ["BTC", "NDX"]
         elif coins or tickers:
@@ -333,42 +493,69 @@ def analyze(items, markets_path):
         else:
             watch = []
         react = []
-        if best and pts_type + pts_conf + pts_speed + pts_scope >= 30:  # fiyat sorgusunu yalnızca aday olaylar için yap
-            for key in watch:
-                got = prices.move(key, first_ts)
+        if score >= 40:  # fiyat sorgusunu yalnızca aday olaylar için yap
+            for k in watch:
+                got = prices.react(k, first_ts)
                 if got is not None:
-                    react.append({"k": "Nasdaq" if key == "NDX" else key, "pct": got[0], "full": got[1]})
-        biggest = max([abs(r["pct"]) for r in react] or [0])
-        pts_react = 15 if biggest >= 3 else 11 if biggest >= 2 else 7 if biggest >= 1 else 3 if biggest >= 0.5 else 0
+                    react.append({"k": "Nasdaq" if k == "NDX" else k, "pct": got[0], "full": got[1], "x": got[2]})
 
-        score = min(100, pts_type + pts_conf + pts_speed + pts_scope + pts_react)
-        for item in group:
-            item["conf"] = len(sources)
-            item["score"] = score
-
-        if not best:
-            if "RENDER" not in tags:
-                continue
-            best = RENDER_PLAY  # kural kitabında karşılığı olmasa da RENDER haberi olay sayılır (bildirim için)
         label = ", ".join(assets[:2]) or "İlgili varlık"
         up, down, why = best["up"], best["down"], best["why"]
         if foreign:
             up, down, why = [], [], "ABD dışı veri; küresel piyasaya etkisi genelde sınırlı kalır."
+        prev = prev_stories.get(key)
+        if prev and abs(prev[1] - first_ts) < 72 * 3600:
+            eid, first_ts = prev[0], min(prev[1], first_ts)
+        else:
+            eid = hashlib.sha1(("%s|%d" % (key, first_ts // 86400)).encode("utf-8")).hexdigest()[:12]
+        why_level = (best["label"] + " · " + ("%d bağımsız yayın" % n if n > 1 else "tek kaynak") +
+                     (" · %d büyük yayın" % len(a_sources) if a_sources else "") + (" · resmi açıklama" if official else "") +
+                     (" · yorum/ön izleme" if preview else "") + (" · ABD dışı" if foreign else ""))
         events.append({
-            "id": lead["id"], "score": score, "ts": first_ts, "title": lead["title"], "url": lead["url"],
-            "source": lead["source"], "n": len(sources), "sources": sources[:6], "type": best["id"], "type_label": best["label"],
+            "id": eid, "story": key, "score": score, "level": level, "level_label": level_label, "why_level": why_level,
+            "ts": first_ts, "last": last_ts, "title": lead["title"], "url": lead["url"],
+            "source": lead["source"], "n": n, "sources": sources[:6], "type": best["id"], "type_label": best["label"],
             "up": [x.replace(V, label) for x in up], "down": [x.replace(V, label) for x in down],
             "why": why, "react": react, "preview": preview, "foreign": foreign, "tier": lead.get("tier", "B"), "lang": lead.get("lang", ""),
-            "official": any(i.get("official") for i in group), "cat": "makro" if wide else lead["cat"], "tags": tags, "assets": assets,
-            "parts": {"tur": pts_type, "teyit": pts_conf, "hiz": pts_speed, "kapsam": pts_scope, "tepki": pts_react},
+            "official": official, "cat": "makro" if wide else lead["cat"], "tags": tags, "assets": assets,
+            "parts": {"tur": pts_type, "teyit": pts_conf, "buyuk": pts_a, "resmi": pts_off, "hiz": pts_speed},
         })
-    events.sort(key=lambda e: (e["score"], e["ts"]), reverse=True)
-    # Aynı olayın ikinci kümesini ele: aynı tür ve aynı baş varlık
-    seen, unique = set(), []
-    for e in events:
-        key = (e["type"], e["assets"][0] if e["assets"] else e["id"])
-        if key in seen:
+    events.sort(key=lambda e: (e["score"], e["last"]), reverse=True)
+    return events
+
+
+def karne(log, candles, now):
+    """Etki karnesi: her önem seviyesindeki olaylardan sonraki 24 saatte BTC'nin ortalama mutlak hareketi.
+
+    log kayıtlarına m24 (24 saatlik BTC % hareketi) yazar; yalnızca yeni sistemle kaydedilmiş ('lvl' alanı olan) olaylar sayılır.
+    """
+    if len(candles) < 48:
+        return None
+    ts = [c[0] for c in candles]
+    close = [c[4] for c in candles]
+
+    def at(t):
+        lo, hi = 0, len(ts) - 1
+        if t < ts[0] or t > ts[-1]:
+            return None
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if ts[mid] <= t:
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
+    for e in log:
+        # BTC yalnızca makro ve kripto olaylarında anlamlı (Nvidia CEO haberi BTC'yi oynatmaz)
+        if "lvl" not in e or "m24" in e or now - e["ts"] < 24 * 3600 or e.get("cat") not in ("makro", "kripto"):
             continue
-        seen.add(key)
-        unique.append(e)
-    return unique
+        i, j = at(e["ts"]), at(e["ts"] + 24 * 3600)
+        if i is not None and j is not None and j > i:
+            e["m24"] = round((close[j] / close[i] - 1) * 100, 2)
+    base = [abs(close[k + 24] / close[k] - 1) * 100 for k in range(len(close) - 24)]
+    out = {"base": round(sum(base) / len(base), 2), "levels": {}}
+    for lvl in ("yuksek", "orta", "dusuk"):
+        vals = [abs(e["m24"]) for e in log if e.get("lvl") == lvl and "m24" in e and now - e["ts"] < 60 * 86400]
+        out["levels"][lvl] = {"n": len(vals), "avg": round(sum(vals) / len(vals), 2) if vals else None}
+    return out

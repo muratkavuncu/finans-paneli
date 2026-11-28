@@ -79,6 +79,19 @@
       </span>
       <span class="oz-perf" id="og-perf"></span>
     </div>
+    <button type="button" class="oz-hero" id="on-hero">
+      <span class="oz-main">
+        <span class="label">Nasdaq 100</span>
+        <span class="oz-row"><span class="oz-price" id="on-price">—</span><span class="chip" id="on-pct">—</span></span>
+        <span class="oz-sub"><span id="on-spx">S&amp;P 500 —</span><span id="on-note">ABD borsası · yaklaşık 15 dk gecikmeli</span></span>
+      </span>
+      <svg class="oz-spark" id="on-spark" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <span class="oz-range">
+        <span class="oz-range-bar"><i id="on-range-dot"></i></span>
+        <span class="oz-range-ends"><span id="on-lo">—</span><span id="on-range-t">son seans aralığı</span><span id="on-hi">—</span></span>
+      </span>
+      <span class="oz-perf" id="on-perf"></span>
+    </button>
     <div class="oz-grid">
       <button type="button" class="stat oz-tile oz-wide" data-go="grafik" data-sym="RENDER">
         <span class="label">RENDER nerede · son 30 gün</span>
@@ -726,10 +739,11 @@
   <section class="panel" data-page="haber" aria-label="Büyük olaylar">
     <div class="panel-head">
       <h2>Büyük olaylar</h2>
-      <span class="hint">son 48 saat · etki puanına göre</span>
+      <span class="hint">son 48 saat · öneme göre</span>
     </div>
     <div class="events" id="events"><p class="empty">Olaylar yükleniyor…</p></div>
-    <p class="hint events-note">Etki puanı (0-100): olay türü, kaç kaynağın yazdığı, yayılma hızı, kapsam ve ölçülen fiyat tepkisinden hesaplanır. "Tipik etki" bu tür olayların geçmişte çoğunlukla nasıl fiyatlandığını gösteren genel bir beklentidir; garanti ya da tavsiye değildir.</p>
+    <div class="karne" id="karne" hidden></div>
+    <p class="hint events-note">Her olay bir hikâyedir: aynı konudaki haberler 48 saat boyunca tek olayda toplanır, yeni haber geldikçe olay güncellenir. Önem (Yüksek / Orta / Düşük) olay türü, kaç bağımsız yayının yazdığı, büyük yayınların teyidi, resmi açıklama ve yayılma hızından hesaplanır; fiyat hareketi önemi etkilemez. Piyasa tepkisi ayrıca gösterilir: olaydan sonraki ilk 3 saatteki hareket ve bunun olağan hareketin kaç katı olduğu (hisse ve endeks yalnızca seans içinde ölçülür). Yorum, ön izleme ve "neler biliniyor" yazıları olayın başlığı olmaz. "Tipik etki" bu tür olayların geçmişte çoğunlukla nasıl fiyatlandığını gösteren genel bir beklentidir; garanti ya da tavsiye değildir.</p>
   </section>
 
   <section class="panel" data-page="haber" aria-label="Gündem">

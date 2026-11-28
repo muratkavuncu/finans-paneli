@@ -3055,7 +3055,7 @@
     const isR = (e) => (e.assets || []).includes('RENDER') || (e.tags || []).includes('RENDER');
     // ABD dışı veri ve ön izleme yazıları kripto/ABD piyasası için önemsiz sayılır
     const pool = (news.events || []).filter((e) => !e.foreign && !e.preview);
-    const pick = (sec) => pool.filter((e) => now - e.ts < sec)
+    const pick = (sec) => pool.filter((e) => now - (e.last || e.ts) < sec)
       .sort((a, b) => (isR(b) - isR(a)) || (b.score - a.score)).slice(0, 3);
     let list = pick(86400);
     const older = !list.length;
@@ -3068,16 +3068,17 @@
       if (/^https?:\/\//.test(e.url)) a.href = e.url;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      a.appendChild(el('span', 'oz-score ' + levelOf(e.score)[1], e.score));
+      const lvo = levelOf(e.score, e.level);
+      a.appendChild(el('span', 'oz-score lvl ' + lvo[1], lvo[2]));
       const body = el('span');
       body.appendChild(el('span', 'oz-title', e.title));
-      body.appendChild(el('span', 'n-meta', (isR(e) ? 'RENDER · ' : '') + e.type_label + ' · ' + e.n + ' kaynak · ' + ago(e.ts)));
+      body.appendChild(el('span', 'n-meta', (isR(e) ? 'RENDER · ' : '') + e.type_label + ' · ' + e.n + ' yayın · ' + ago(e.last || e.ts)));
       // Kriptonun haberden sonraki ilk tepkisi (7/24 işlem gördüğü için ölçüm doğrudan habere aittir)
       const fx = (e.react || []).filter((r) => r.k !== 'Nasdaq' && isFinite(r.pct));
       if (fx.length) {
         const re = el('span', 'oz-react');
         re.appendChild(el('span', '', r0(fx) ? 'ilk 3 saatte' : 'şu ana kadar'));
-        fx.forEach((r) => re.appendChild(el('b', signClass(r.pct), r.k + ' ' + fmtPct(r.pct))));
+        fx.forEach((r) => re.appendChild(el('b', signClass(r.pct), reactText(r))));
         body.appendChild(re);
       }
       a.appendChild(body);
@@ -3281,7 +3282,40 @@
       const r = await fetch('data/daily.json?t=' + Math.floor(Date.now() / 3600000), { cache: 'no-store' });
       const d = await r.json();
       if (d && d.symbols && Array.isArray(d.symbols.GOLD)) { goldDaily = d.symbols.GOLD; renderOzGold(); }
+      if (d && d.symbols && Array.isArray(d.symbols.NDX)) { ndxDaily = d.symbols.NDX; renderOzNdx(); }
     } catch (err) { /* yalnızca 30/90 gün eksik kalır */ }
+  }
+
+  // Özet: Nasdaq 100 (altın kartıyla aynı düzen); dokununca Grafik > Teknoloji'de Nasdaq 100 grafiği açılır
+  let ndxDaily = null;
+  function renderOzNdx() {
+    const m = markets && markets.symbols && markets.symbols.NDX;
+    if (!m || !(m.price > 0)) return;
+    $('on-price').textContent = NF[0].format(m.price);
+    if (Number.isFinite(m.pct)) { $('on-pct').textContent = fmtPct(m.pct); setSigned($('on-pct'), 'chip', m.pct); }
+    const spx = markets.symbols.SPX;
+    if (spx && Number.isFinite(spx.pct)) {
+      $('on-spx').textContent = 'S&P 500 ' + NF[0].format(spx.price) + ' · ' + fmtPct(spx.pct);
+      $('on-spx').className = signClass(spx.pct);
+    }
+    $('on-note').textContent = 'ABD borsası ' + (m.open ? 'açık' : 'kapalı') + (m.time ? ' · son işlem ' + ago(m.time) : '') + ' · ≈15 dk gecikmeli';
+    const bars = Array.isArray(m.bars) ? m.bars.filter((x) => Array.isArray(x) && x[4] > 0) : [];
+    if (bars.length > 2) {
+      // Son seans: son mumun günündeki mumlar
+      const lastDay = Math.floor(bars[bars.length - 1][0] / 86400);
+      const day = bars.filter((x) => Math.floor(x[0] / 86400) === lastDay);
+      drawSpark($('on-spark'), day.map((x) => x[4]));
+      heroRange('on', m.price, Math.min(...day.map((x) => x[3])), Math.max(...day.map((x) => x[2])), (v) => NF[0].format(v));
+    }
+    const back = (rows, sec) => {
+      if (!rows || !rows.length) return NaN;
+      const t = rows[rows.length - 1][0] - sec;
+      const r = rows.filter((x) => x[0] <= t).pop();
+      return r ? (m.price / r[4] - 1) * 100 : NaN;
+    };
+    const dly = ndxDaily || [];
+    heroPerf('on', [['1 g', m.pct], ['7 g', back(dly.length ? dly : bars, 7 * 86400)], ['30 g', back(dly, 30 * 86400)],
+      ['90 g', back(dly, 90 * 86400)], ['1 yıl', back(dly, 360 * 86400)]]);
   }
 
   // Tokenize fonlar ve hisseler: zincir üstünde 7/24 işlem görür; fark borsadaki son fiyata göre
@@ -3349,6 +3383,7 @@
       renderStocks();
       renderTokens();
       renderOzGold();
+      renderOzNdx();
       if (markets.updated !== marketsStamp) {
         marketsStamp = markets.updated;
         if (tab === 'tek') loadChart();
@@ -4138,9 +4173,13 @@
     $('mood-text').textContent = 'Son 24 saatte ' + recent.length + ' haber: ' + pos + ' olumlu, ' + neg + ' olumsuz, ' + neu + ' nötr';
   }
 
-  function levelOf(score) {
-    return score >= 75 ? ['Çok yüksek etki', 'l4'] : score >= 55 ? ['Yüksek etki', 'l3'] : ['Orta etki', 'l2'];
+  const LEVEL_UI = { yuksek: ['Yüksek önem', 'l4', 'Yüksek'], orta: ['Orta önem', 'l3', 'Orta'], dusuk: ['Düşük önem', 'l2', 'Düşük'] };
+  function levelOf(score, level) {
+    if (level && LEVEL_UI[level]) return LEVEL_UI[level];
+    return score >= 65 ? LEVEL_UI.yuksek : score >= 45 ? LEVEL_UI.orta : LEVEL_UI.dusuk;
   }
+  // Tepki: yüzde ve olağan hareketin kaç katı; 2 kat ve üstü "güçlü"
+  const reactText = (r) => r.k + ' ' + fmtPct(r.pct) + (r.x ? ' · normalin ' + NF[1].format(r.x) + ' katı' : '');
 
   // Büyük olay kartları: puan, tipik etki ve ölçülen ilk tepki
   function renderEvents() {
@@ -4154,13 +4193,16 @@
       return;
     }
     list.forEach((e) => {
-      const lv = levelOf(e.score);
+      const lv = levelOf(e.score, e.level);
       const card = el('article', 'event ' + lv[1]);
       const head = el('div', 'event-head');
-      head.appendChild(el('span', 'event-score', e.score));
+      const badge = el('span', 'event-score lvl', lv[2]);
+      badge.title = 'Önem puanı ' + e.score + '/100';
+      head.appendChild(badge);
       const headText = el('div');
       headText.appendChild(el('strong', '', lv[0]));
-      headText.appendChild(el('span', 'hint', e.type_label + ' · ' + e.n + ' kaynak · ' + ago(e.ts)));
+      headText.appendChild(el('span', 'hint', (e.why_level || (e.type_label + ' · ' + e.n + ' kaynak')) + ' · ' +
+        (e.last && e.last - e.ts > 1800 ? 'başladı ' + ago(e.ts) + ', son haber ' + ago(e.last) : ago(e.ts))));
       head.appendChild(headText);
       card.appendChild(head);
 
@@ -4185,13 +4227,43 @@
         const re = el('div', 'event-react');
         re.appendChild(el('span', 'fx-label', e.react.every((r) => r.full) ? 'İlk 3 saatte' : 'Şu ana kadar'));
         e.react.forEach((r) => {
-          const s = el('span', 'react ' + signClass(r.pct), r.k + ' ' + fmtPct(r.pct));
+          const s = el('span', 'react ' + signClass(r.pct) + (r.x >= 2 ? ' strong' : ''), reactText(r));
           re.appendChild(s);
         });
         card.appendChild(re);
       }
       box.appendChild(card);
     });
+    renderKarne();
+  }
+
+  // Etki karnesi: önem seviyesine göre sonraki 24 saatte BTC'nin ortalama hareketi, sıradan bir güne karşı
+  function renderKarne() {
+    const box = $('karne');
+    if (!box) return;
+    box.textContent = '';
+    const k = news && news.karne;
+    if (!k || !k.levels) { box.hidden = true; return; }
+    box.hidden = false;
+    box.appendChild(el('div', 'label', 'Etki karnesi · son 60 gün'));
+    const rows = el('div', 'karne-rows');
+    [['yuksek', 'Yüksek önem'], ['orta', 'Orta önem']].forEach(([id, label]) => {
+      const v = k.levels[id] || {};
+      const r = el('div', 'karne-row');
+      r.appendChild(el('span', '', label));
+      r.appendChild(el('span', 'n-meta', v.n ? v.n + ' olay' : 'henüz olay yok'));
+      r.appendChild(el('strong', v.avg != null && v.avg > k.base * 1.15 ? 'pos' : '', v.avg != null ? '%' + NF[2].format(v.avg) : '—'));
+      rows.appendChild(r);
+    });
+    const b = el('div', 'karne-row base');
+    b.appendChild(el('span', '', 'Sıradan bir gün'));
+    b.appendChild(el('span', 'n-meta', 'karşılaştırma'));
+    b.appendChild(el('strong', '', '%' + NF[2].format(k.base)));
+    rows.appendChild(b);
+    box.appendChild(rows);
+    const total = (k.levels.yuksek || {}).n + (k.levels.orta || {}).n || 0;
+    box.appendChild(el('p', 'hint', 'Olaydan sonraki 24 saatte BTC\'nin ortalama mutlak hareketi. Önem sistemi işe yarıyorsa yüksek önemli ' +
+      'olaylardan sonraki hareket sıradan günden belirgin büyük olmalı.' + (total < 20 ? ' Veri birikiyor; anlamlı karşılaştırma için birkaç hafta gerekir.' : '')));
   }
 
   function untilText(ts) {
@@ -4308,6 +4380,11 @@
   safe(buildUI);
   safe(buildIndexCells);
   safe(initTokens);
+  safe(() => $('on-hero').addEventListener('click', () => {
+    if (tab !== 'tek') { tab = 'tek'; save('fp.tab', tab); applyTab(); }
+    if (stock !== 'NDX') selectStock('NDX');
+    setPage('grafik');
+  }));
   safe(initChart);
   safe(applyTab);
   safe(loadNews);
