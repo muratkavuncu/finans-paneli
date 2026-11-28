@@ -1697,17 +1697,6 @@
     $('ai-more').addEventListener('click', () => { aiShown += 25; renderAi(); });
     document.querySelectorAll('[data-go-ai]').forEach((b) => b.addEventListener('click', () => {
       const go = b.dataset.goAi;
-      if (go === 'models') {
-        // Modeller sekmesindeki zaman çizelgesi: son günlerde çıkan modeller tarih sırasıyla
-        aiSub = 'modeller';
-        save('fp.aisub', aiSub);
-        tlOrg = '';
-        tlShown = 15;
-        applyPage();
-        renderTimeline();
-        requestAnimationFrame(() => $('tl-list').closest('section').scrollIntoView({ behavior: 'smooth', block: 'start' }));
-        return;
-      }
       aiFilter = go;
       aiLab = '';
       aiShown = 25;
@@ -1743,6 +1732,7 @@
     const now = Date.now() / 1000;
     countUp($('aip-day'), all.filter((n) => now - n.ts < 86400).length);
     countUp($('aip-off'), all.filter((n) => n.official).length);
+    countUp($('aip-models'), all.filter((n) => n.topic === 'model').length);  // gündemdeki "Modeller" süzgeciyle aynı
 
     // Günlük sütunlar: her sütun konulara göre bölünür
     const start = new Date();
@@ -1974,8 +1964,6 @@
     } catch (err) { /* bir sonraki açılışta yeniden denenir */ }
   }
   function renderModels() {
-    const now = Date.now() / 1000;
-    if (aaLLM().length) countUp($('aip-models'), aaLLM().filter((r) => relTs(r) && now - relTs(r) < 7 * 86400).length);
     renderRanking();
     renderTimeline();
     renderCompare();
