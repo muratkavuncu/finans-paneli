@@ -1298,3 +1298,14 @@ html { -webkit-tap-highlight-color: transparent; }
 .ms-new-item strong { font-size: 13px; }
 .ms-new-item small { font-size: 11px; color: var(--muted); }
 .tl a strong .tag { margin-left: 6px; font-size: 10px; }
+
+/* Özet "AI'da bugün": tek kart + zar */
+.oz-lucky { display: flex; align-items: stretch; gap: 8px; }
+.oz-lucky .empty { color: var(--muted); font-size: 13px; margin: 4px 0; }
+.oz-lucky-card { flex: 1; min-width: 0; display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2);
+  color: inherit; text-decoration: none; }
+.oz-lucky-card:active { transform: scale(.985); }
+.oz-lucky-t { font-weight: 600; font-size: 15px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.oz-lucky .n-meta { color: var(--muted); font-size: 12px; }
+.oz-lucky-dice { flex: none; width: 56px; border: 0; border-radius: 12px; background: var(--surface-2); font-size: 30px; line-height: 1; cursor: pointer; transition: transform .2s; }
+.oz-lucky-dice:active { transform: rotate(-20deg) scale(.95); }

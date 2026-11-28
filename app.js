@@ -2674,61 +2674,44 @@
     return (n.n || 1) * 3 + (n.official ? 2 : 0) + (n.topic === 'model' ? 3 : n.topic === 'benchmark' || n.topic === 'urun' ? 1 : 0) +
       (n.desc ? 1 : 0) - age / 8;
   }
-  function renderOzAi() {
-    const box = $('oz-ai');
-    box.textContent = '';
-    const row = (label, text, sub, url) => {
-      const li = el('li');
-      const node = url ? el('a') : el('div');
-      if (url) { node.href = url; node.target = '_blank'; node.rel = 'noopener noreferrer'; }
-      node.appendChild(el('span', 'label', label));
-      node.appendChild(el('span', 'oz-title', text));
-      if (sub) node.appendChild(el('span', 'n-meta', sub));
-      li.appendChild(node);
-      box.appendChild(li);
-    };
-    const all = news && Array.isArray(news.ai) ? news.ai : [];
+  // Özet "AI'da bugün": sade tek kart. Günün önemli AI gelişmelerinden (ilk 8) rastgele biri;
+  // kart dokununca haberi açar, zar başka birini seçer. Seçim veri yenilendiğinde değişmez.
+  let ozLuckyId = '';
+  function ozLuckyPool() {
+    const all = typeof aiAll === 'function' ? aiAll() : (news && Array.isArray(news.ai) ? news.ai : []);
     const now = Date.now() / 1000;
-    let pool = all.filter((n) => now - n.ts < 86400 && n.topic !== 'genel');
-    if (pool.length < 3) pool = all.filter((n) => now - n.ts < 172800);
-    const ranked = pool.slice().sort((x, y) => ozAiScore(y, now) - ozAiScore(x, now));
-    const top = ranked[0];
-    if (top) {
-      // Öne çıkan: başlık + yayıncının kısa özeti, okumak için haberi açmak gerekmez
-      const li = el('li', 'oz-ai-top');
-      const lab = top.n >= 2 ? 'Günün öne çıkanı · ' + top.n + ' yayın yazdı' : top.official ? 'Günün öne çıkanı · resmi duyuru'
-        : top.topic === 'model' ? 'Günün öne çıkanı · yeni model' : 'Günün öne çıkanı';
-      li.appendChild(el('span', 'label', lab));
-      li.appendChild(el('strong', 'oz-ai-h', top.title));
-      if (top.desc) li.appendChild(el('p', 'oz-ai-desc', String(top.desc).slice(0, 320) + (String(top.desc).length > 320 ? '…' : '')));
-      const meta = el('span', 'n-meta', top.source + (top.also && top.also.length ? ', ' + top.also.slice(0, 2).join(', ') : '') + ' · ' + ago(top.ts));
-      li.appendChild(meta);
-      if (/^https?:\/\//.test(top.url)) {
-        const go = el('a', 'oz-ai-go', 'Haberi aç ›');
-        go.href = top.url;
-        go.target = '_blank';
-        go.rel = 'noopener noreferrer';
-        li.appendChild(go);
-      }
-      box.appendChild(li);
+    // Önemli sayılanlar: yeni model, sıralama, araştırma, açık kaynak, resmi duyuru ya da birden çok yayının yazdığı haber
+    const important = (n) => /^https?:\/\//.test(n.url) && (n.n >= 2 || n.official ||
+      ['model', 'benchmark', 'arastirma', 'acik'].includes(n.topic));
+    let pool = all.filter((n) => now - n.ts < 86400 && important(n));
+    if (pool.length < 4) pool = all.filter((n) => now - n.ts < 172800 && important(n));
+    if (pool.length < 2) pool = all.filter((n) => now - n.ts < 172800 && /^https?:\/\//.test(n.url));
+    return pool.sort((x, y) => ozAiScore(y, now) - ozAiScore(x, now)).slice(0, 8);
+  }
+  function renderOzAi(reroll) {
+    const box = $('oz-ai');
+    const pool = ozLuckyPool();
+    box.textContent = '';
+    if (!pool.length) { box.appendChild(el('p', 'empty', 'AI gündemi henüz yüklenmedi.')); return; }
+    let pick = pool.find((n) => n.id === ozLuckyId);
+    if (!pick || reroll) {
+      const others = pool.filter((n) => n.id !== ozLuckyId);
+      pick = (others.length ? others : pool)[Math.floor(Math.random() * (others.length || pool.length))];
+      ozLuckyId = pick.id;
     }
-    // Ayrıca: farklı yayından iki başlık daha
-    // Ayrıca: model, benchmark, araştırma, açık kaynak ya da birden çok yayının yazdığı haberler (sıradan ürün haberleri değil)
-    ranked.slice(1).filter((n) => n.n >= 2 || ['model', 'benchmark', 'arastirma', 'acik', 'hizmet'].includes(n.topic) || n.official)
-      .slice(0, 2).forEach((n) => {
-      row('Ayrıca', n.title, n.source + (n.n >= 2 ? ' · ' + n.n + ' kaynak' : '') + ' · ' + ago(n.ts), /^https?:\/\//.test(n.url) ? n.url : '');
-    });
-    // Modeller: Artificial Analysis'ten son çıkan ve zekâda lider
-    const llm = typeof aaLLM === 'function' && aa ? aaLLM() : [];
-    if (llm.length) {
-      const newest = llm.filter((r) => r.release).sort((x, y) => relTs(y) - relTs(x) || y.score - x.score)[0];
-      if (newest) row('Son çıkan model', String(newest.name).replace(/\s*\(.*?\)\s*/g, ' ').trim(),
-        newest.org + ' · ' + ago(relTs(newest)) + ' · zekâ ' + NF[1].format(newest.score), 'https://artificialanalysis.ai/models/' + encodeURIComponent(newest.slug || ''));
-      const mn = mediaNew().filter((m) => Date.now() / 1000 - m.ts < 14 * 86400)[0];
-      if (mn) row('Yeni video/görsel modeli', mn.name, (mn.org ? mn.org + ' · ' : '') + mediaRanks(mn) + ' · ' + ago(mn.ts), mediaUrl(mn));
-      row('Zekâda lider', llm[0].name, llm[0].org + ' · zekâ endeksi ' + NF[1].format(llm[0].score) + (llm[1] ? ' · ikinci: ' + llm[1].name : ''), '');
-    }
-    if (!box.children.length) box.appendChild(el('li', 'empty', 'AI verisi henüz yüklenmedi.'));
+    const a = el('a', 'oz-lucky-card');
+    a.href = pick.url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.appendChild(el('span', 'oz-lucky-t', pick.title));
+    a.appendChild(el('span', 'n-meta', pick.source + ' · ' + ago(pick.ts) + ' · aç ›'));
+    box.appendChild(a);
+    const dice = el('button', 'oz-lucky-dice', '🎲');
+    dice.type = 'button';
+    dice.title = 'Başka bir gelişme';
+    dice.setAttribute('aria-label', 'Günün önemli AI gelişmelerinden başka birini göster');
+    dice.addEventListener('click', () => { renderOzAi(true); dice.blur(); });
+    box.appendChild(dice);
   }
 
   function renderAiData() {
