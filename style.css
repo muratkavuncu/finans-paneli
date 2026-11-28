@@ -1395,3 +1395,6 @@ input, select, textarea, .search, .cmp-pick select { font-size: 16px; }
 .tl-class button.mc-edt { --m: var(--c9); }
 .tl-class button.mc-aud { --m: var(--c7); }
 .tl-class button.mc-mus { --m: var(--c8); }
+
+.mopen.partial { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); border-style: dashed; }
+.mopen.partial::before { content: "◇ "; font-size: 9px; }

@@ -2069,8 +2069,12 @@
     'rime', 'rime ai', 'murf ai', 'lmnt', 'soniox', 'ideogram', 'ideogram ai', 'recraft', 'recraft ai', 'reve',
     'mureka', 'phonic', 'speechifyai', 'speechify', 'zoom', 'sonauto', 'krea', 'salesforce']);
   const CLOSED_RULES = [/\bqwen[\d.]*[ -]?(max|flash|plus|turbo)\b/i, /\bmistral (medium|large)\b/i, /\bhailuo\b/i, /\bernie\b/i];
+  // Önizleme sürümü açık, tam sürümün ağırlıkları henüz yayımlanmamış modeller: [kalıp, açıklama]
+  const PARTIAL_OPEN = [[/^magi-2$/i, 'MAGI-2-preview (114B) Hugging Face\'te açık; sıralamadaki tam MAGI-2\'nin ağırlıkları henüz yayımlanmadı (Sand.ai açacağını duyurdu)']];
+  const partialOf = (name) => PARTIAL_OPEN.find((p) => p[0].test(String(name || '').trim()));
   function openState(org, name) {
     const o = String(org || '').toLowerCase(), n = String(name || '');
+    if (partialOf(n)) return 'partial';
     if (OPEN_RULES.some((rx) => rx.test(n))) return 'open';
     if (CLOSED_RULES.some((rx) => rx.test(n)) || CLOSED_ORGS.has(o)) return 'closed';
     return '';
@@ -2087,8 +2091,9 @@
     }
     const st = openState(org, name);
     if (st) {
-      const t = el('span', 'mopen ' + st, st === 'open' ? 'Açık' : 'Kapalı');
-      t.title = st === 'open' ? 'Açık ağırlık: model indirilebilir, kendi sunucunda çalıştırılabilir' : 'Kapalı: yalnızca şirketin uygulaması ya da API\'si üzerinden';
+      const t = el('span', 'mopen ' + st, st === 'open' ? 'Açık' : st === 'partial' ? 'Önizleme açık' : 'Kapalı');
+      t.title = st === 'open' ? 'Açık ağırlık: model indirilebilir, kendi sunucunda çalıştırılabilir'
+        : st === 'partial' ? partialOf(name)[1] : 'Kapalı: yalnızca şirketin uygulaması ya da API\'si üzerinden';
       out.push(t);
     }
     return out;
@@ -2096,7 +2101,7 @@
   const originText = (org, name) => {
     const cc = ORG_COUNTRY[String(org || '').toLowerCase()];
     const st = openState(org, name);
-    return (cc ? flagOf(cc) + ' ' : '') + (st === 'open' ? ' · açık' : st === 'closed' ? ' · kapalı' : '');
+    return (cc ? flagOf(cc) + ' ' : '') + (st === 'open' ? ' · açık' : st === 'partial' ? ' · önizleme açık' : st === 'closed' ? ' · kapalı' : '');
   };
 
   const mediaNew = () => (aa && Array.isArray(aa.media_new) ? aa.media_new : []);
