@@ -2767,24 +2767,50 @@
     }
   }
 
-  // RENDER'ın 4 saatlik mumlarından işaret sayımı; "Teknik görünüm" kartındaki sayımla aynı kurallar
-  async function loadOzTa() {
+  // RENDER'ın son 30 gündeki konumu: tahmin değil, durumu anlatır (zirveye/dibe uzaklık, BTC'ye göre, hacim, oynaklık)
+  async function loadOzPos() {
     try {
-      const rows = await binance('/api/v3/klines?symbol=RENDERUSDT&interval=4h&limit=400');
-      const t = computeTA(rows.map((r) => toCandle(r[0], r[1], r[2], r[3], r[4])));
-      const sg = [];
-      if (t.e50 != null) sg.push(['Trend', t.price > t.e20 && t.e20 > t.e50 ? 1 : t.price < t.e20 && t.e20 < t.e50 ? -1 : 0]);
-      if (t.rsi != null) sg.push(['RSI ' + NF[0].format(t.rsi), t.rsi >= 55 ? 1 : t.rsi <= 45 ? -1 : 0]);
-      if (t.hist != null) sg.push(['MACD', t.hist > 0 ? 1 : t.hist < 0 ? -1 : 0]);
-      if (t.e200 != null) sg.push(['EMA 200', t.price > t.e200 ? 1 : -1]);
-      const up = sg.filter((x) => x[1] > 0).length, dn = sg.filter((x) => x[1] < 0).length;
-      const v = $('oz-ta');
-      v.textContent = up - dn >= 2 ? 'Yukarı' : dn - up >= 2 ? 'Aşağı' : 'Karışık';
-      v.className = 'value ' + (up - dn >= 2 ? 'pos' : dn - up >= 2 ? 'neg' : '');
-      $('oz-ta-sub').textContent = up + ' yukarı · ' + dn + ' aşağı';
-      const pips = $('oz-pips');
-      pips.textContent = '';
-      sg.forEach((x) => pips.appendChild(el('span', 'ta-pip ' + (x[1] > 0 ? 'up' : x[1] < 0 ? 'dn' : 'flat'), (x[1] > 0 ? '▲ ' : x[1] < 0 ? '▼ ' : '• ') + x[0])));
+      const [rd, bd, rh] = await Promise.all([
+        binance('/api/v3/klines?symbol=RENDERUSDT&interval=1d&limit=31'),
+        binance('/api/v3/klines?symbol=BTCUSDT&interval=1d&limit=31'),
+        binance('/api/v3/klines?symbol=RENDERUSDT&interval=1h&limit=24'),
+      ]);
+      if (rd.length < 31 || bd.length < 31) return;
+      const price = +rh[rh.length - 1][4];
+      const hi = Math.max.apply(null, rd.map((r) => +r[2]));
+      const lo = Math.min.apply(null, rd.map((r) => +r[3]));
+      heroRange('op', price, lo, hi, fmtPrice);
+      const fromHi = (price / hi - 1) * 100, fromLo = (price / lo - 1) * 100;
+      const at = (price - lo) / (hi - lo);
+      const v = $('oz-pos');
+      v.textContent = at >= 0.8 ? 'Zirveye yakın' : at <= 0.2 ? 'Dibe yakın' : 'Aralığın ortasında';
+      v.className = 'value ' + (at >= 0.8 ? 'pos' : at <= 0.2 ? 'neg' : '');
+      $('oz-pos-sub').textContent = 'zirveden ' + fmtPct(fromHi) + ' · dipten ' + fmtPct(fromLo);
+      // BTC'ye göre: aynı dönemde RENDER'ın BTC'den ne kadar iyi/kötü gittiği
+      const btc = +bd[bd.length - 1][4];
+      const rel = (n) => ((price / +rd[rd.length - 1 - n][4]) / (btc / +bd[bd.length - 1 - n][4]) - 1) * 100;
+      // Hacim: son 24 saat, tamamlanmış 30 günün ortalamasına göre (dolar cinsinden)
+      const vol24 = rh.reduce((t, r) => t + +r[7], 0);
+      const done = rd.slice(0, -1);
+      const volAvg = done.reduce((t, r) => t + +r[7], 0) / done.length;
+      // Oynaklık: son 7 günün ortalama gün içi aralığı, 30 günün ortalamasına göre
+      const span = (r) => (+r[2] - +r[3]) / +r[4];
+      const avg = (a) => a.reduce((t, x) => t + x, 0) / a.length;
+      const volat = avg(done.slice(-7).map(span)) / avg(done.map(span));
+      const box = $('op-perf');
+      box.textContent = '';
+      const cell = (label, text, cls) => {
+        const c = el('span', 'oz-perf-cell');
+        c.appendChild(el('span', '', label));
+        c.appendChild(el('strong', cls || '', text));
+        box.appendChild(c);
+      };
+      const r7 = rel(7), r30 = rel(30);
+      cell("BTC'ye göre 7 g", fmtPct(r7), signClass(r7));
+      cell("BTC'ye göre 30 g", fmtPct(r30), signClass(r30));
+      cell('Hacim', NF[1].format(vol24 / volAvg) + '×', '');
+      cell('Oynaklık', volat >= 1.3 ? 'yüksek' : volat <= 0.75 ? 'düşük' : 'normal', '');
+      box.title = 'Hacim: son 24 saat / 30 günlük ortalama. Oynaklık: son 7 günün gün içi aralığı, 30 günlük ortalamaya göre.';
     } catch (err) { /* bir sonraki turda yeniden denenir */ }
   }
 
@@ -4042,7 +4068,7 @@
   safe(loadSignals);
   setInterval(loadSignals, 120000);
   setInterval(() => { if (page === 'ai' && !document.hidden) loadAiData(); }, 300000);
-  safe(loadOzTa);
+  safe(loadOzPos);
   safe(loadOzPerf);
   setInterval(() => { if (!document.hidden) loadOzPerf(); }, 300000);
   safe(initTape);
@@ -4053,7 +4079,7 @@
   setInterval(renderTape, 2000);
   safe(renderWatchTable);
   setInterval(() => { if (page === 'grafik' && tab === 'kripto' && !document.hidden) renderWatchTable(); }, 4000);
-  setInterval(() => { if (!document.hidden) loadOzTa(); }, 300000);
+  setInterval(() => { if (!document.hidden) loadOzPos(); }, 300000);
   setInterval(loadMarkets, 120000);
   setInterval(() => { renderNews(); renderCalendar(); renderNextEvent(); }, 60000);
   loadSnapshot().catch(() => {});

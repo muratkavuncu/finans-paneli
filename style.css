@@ -476,7 +476,6 @@ h2 { font-size: 16px; font-weight: 600; }
 .oz-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .oz-price { font-family: var(--font-display); font-size: 32px; font-weight: 700; letter-spacing: -.01em; line-height: 1.1; }
 .oz-sub { display: grid; gap: 1px; color: var(--muted); font-size: 13px; }
-.oz-pips { margin-top: 8px; }
 .oz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .oz-tile { display: grid; gap: 0; width: 100%; }
 .oz-tile .value { white-space: normal; }
@@ -716,7 +715,9 @@ i.cmp-b { background: var(--series-2); }
 /* Haber kısa açıklaması: yayıncının kendi bir iki cümlesi */
 .news .n-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); opacity: 1; margin: 3px 0 5px; }
 
-/* Özet: geniş teknik kutusu */
+/* Özet: RENDER konum kutusu */
+.oz-pos-cells { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 8px; }
+.oz-wide .oz-range { margin-top: 10px; }
 .oz-wide { grid-column: 1 / -1; }
 .oz-ta-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .oz-fng-line b { color: var(--fg); }
