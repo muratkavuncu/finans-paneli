@@ -1982,6 +1982,10 @@
 
   // ---------- Model sıralaması: Artificial Analysis (zekâ, hız, fiyat, video, görsel) + LMArena WebDev (kodlama) ----------
   // AA'nın ücretsiz API'sinde kodlama puanı yok (Kodlama Endeksi kaldırıldı, Coding Agent Index ücretli); kodlama LMArena'dan
+  // LMArena kuruluş adları küçük harf ve kısa gelir (ör. "anthropic", "google"): kökeni bulmak için AA adına çevrilir
+  const WEBDEV_ORG = { anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google', xai: 'xAI', deepseek: 'DeepSeek', alibaba: 'Alibaba',
+    meta: 'Meta', mistral: 'Mistral', moonshot: 'Kimi', 'moonshot ai': 'Kimi', zhipu: 'Z AI', 'z.ai': 'Z AI', minimax: 'MiniMax',
+    tencent: 'Tencent', xiaomi: 'Xiaomi', bytedance: 'ByteDance' };
   const MS_TABS = [
     ['zeka', 'Zekâ'], ['kod', 'Kodlama'], ['hiz', 'Hız'], ['ucuz', 'Fiyat / zekâ'],
     ['t2va', 'Video (sesli)'], ['t2v', 'Video'], ['i2va', 'Görselden video (sesli)'], ['i2v', 'Görselden video'], ['t2i', 'Görsel'],
@@ -2011,6 +2015,65 @@
     });
     return out;
   }
+  // ---------- Model kökeni: geliştiren şirketin ülkesi (bayrak) ve açık/kapalı ağırlık ----------
+  // Artificial Analysis'in ücretsiz verisi ikisini de vermiyor: şirket -> ülke tablosu ve model ailesi kuralları elle tutulur.
+  // Emin olunmayan şirket ya da modelde etiket konmaz (yanlış etiket yerine boş).
+  const COUNTRY_TR = { US: 'ABD', CN: 'Çin', FR: 'Fransa', CA: 'Kanada', KR: 'Güney Kore', JP: 'Japonya', AE: 'BAE', DE: 'Almanya',
+    GB: 'Birleşik Krallık', ES: 'İspanya', AU: 'Avustralya', IL: 'İsrail', IN: 'Hindistan', SG: 'Singapur' };
+  const ORG_COUNTRY = {
+    'openai': 'US', 'anthropic': 'US', 'google': 'US', 'meta': 'US', 'spacexai': 'US', 'xai': 'US', 'nvidia': 'US',
+    'thinking machines': 'US', 'reflection': 'US', 'liquid ai': 'US', 'heygen': 'US', 'fal': 'US', 'pika art': 'US',
+    'microsoft ai': 'US', 'microsoft': 'US', 'amazon': 'US', 'creatify': 'US', 'utopai studios': 'US', 'runway': 'US',
+    'luma ai': 'US', 'luma': 'US', 'midjourney': 'US', 'ideogram': 'CA', 'recraft': 'US', 'allen ai': 'US', 'ai2': 'US', 'ibm': 'US',
+    'perplexity': 'US', 'apple': 'US', 'adobe': 'US', 'elevenlabs': 'US', 'suno': 'US',
+    'deepseek': 'CN', 'alibaba': 'CN', 'qwen': 'CN', 'z ai': 'CN', 'zhipu': 'CN', 'kimi': 'CN', 'moonshot ai': 'CN', 'xiaomi': 'CN',
+    'inclusionai': 'CN', 'ant group': 'CN', 'tencent': 'CN', 'baidu': 'CN', 'stepfun': 'CN', 'joy future academy': 'CN',
+    'nanbeige': 'CN', 'china mobile': 'CN', 'minimax': 'CN', 'bytedance seed': 'CN', 'bytedance': 'CN', 'klingai': 'CN',
+    'kuaishou': 'CN', 'sand.ai': 'CN', 'skywork ai': 'CN', 'vidu': 'CN', 'shengshu': 'CN', 'meituan': 'CN', '01.ai': 'CN',
+    'mistral': 'FR', 'cohere': 'CA', 'upstage': 'KR', 'sk telecom': 'KR', 'lg ai research': 'KR', 'naver': 'KR',
+    'sakana ai': 'JP', 'institute of foundation models': 'AE', 'mbzuai': 'AE', 'tii': 'AE', 'g42': 'AE',
+    'black forest labs': 'DE', 'pruna ai': 'DE', 'multiverse computing': 'ES', 'canva': 'AU', 'stability ai': 'GB',
+    'ai21 labs': 'IL', 'sarvam ai': 'IN',
+  };
+  // Açık ağırlık (indirilebilir) aileleri; önce açık kurallarına bakılır, sonra kapalı
+  const OPEN_RULES = [/\bgpt-oss/i, /\bgemma\b/i, /\bllama\b/i, /\bopen\b/i, /\bdeepseek\b/i, /\bglm-/i, /\bkimi k\d/i, /\bminimax-m/i,
+    /\bling[- ]/i, /\bring[- ]/i, /\bmimo-/i, /\bnemotron\b/i, /\blfm\d/i, /\bk2 horizon\b/i, /\bolmo\b/i, /\bdevstral\b/i,
+    /\bmistral small\b/i, /\bnanbeige/i, /\bexaone\b/i, /\bqwen[\d.]*\s?\d+(\.\d+)?b\b/i, /\bqwen[\d.]*-?(coder|vl)\b/i,
+    /\bhy\d/i, /\bhunyuan/i, /\bernie 5\.5 flash preview\b/i, /\bwan[- ]?\d/i, /\bflux\.?\d? ?\[?(dev|schnell)/i, /\bltx/i,
+    /\bphi-?\d/i, /\bgranite\b/i];
+  const CLOSED_ORGS = new Set(['openai', 'anthropic', 'google', 'spacexai', 'xai', 'meta', 'bytedance seed', 'klingai', 'heygen',
+    'pika art', 'microsoft ai', 'runway', 'luma ai', 'midjourney', 'upstage', 'utopai studios', 'creatify', 'canva']);
+  const CLOSED_RULES = [/\bqwen[\d.]*[ -]?(max|flash|plus|turbo)\b/i, /\bmistral (medium|large)\b/i, /\bhailuo\b/i, /\bernie\b/i];
+  function openState(org, name) {
+    const o = String(org || '').toLowerCase(), n = String(name || '');
+    if (OPEN_RULES.some((rx) => rx.test(n))) return 'open';
+    if (CLOSED_RULES.some((rx) => rx.test(n)) || CLOSED_ORGS.has(o)) return 'closed';
+    return '';
+  }
+  const flagOf = (cc) => String.fromCodePoint(...[...cc].map((c) => 0x1F1E6 + c.charCodeAt(0) - 65));
+  function originTags(org, name) {
+    const out = [];
+    const cc = ORG_COUNTRY[String(org || '').toLowerCase()];
+    if (cc) {
+      const f = el('span', 'mflag', flagOf(cc));
+      f.title = (COUNTRY_TR[cc] || cc) + ' · ' + org;
+      f.setAttribute('aria-label', COUNTRY_TR[cc] || cc);
+      out.push(f);
+    }
+    const st = openState(org, name);
+    if (st) {
+      const t = el('span', 'mopen ' + st, st === 'open' ? 'Açık' : 'Kapalı');
+      t.title = st === 'open' ? 'Açık ağırlık: model indirilebilir, kendi sunucunda çalıştırılabilir' : 'Kapalı: yalnızca şirketin uygulaması ya da API\'si üzerinden';
+      out.push(t);
+    }
+    return out;
+  }
+  const originText = (org, name) => {
+    const cc = ORG_COUNTRY[String(org || '').toLowerCase()];
+    const st = openState(org, name);
+    return (cc ? flagOf(cc) + ' ' : '') + (st === 'open' ? ' · açık' : st === 'closed' ? ' · kapalı' : '');
+  };
+
   const mediaNew = () => (aa && Array.isArray(aa.media_new) ? aa.media_new : []);
   const mediaRanks = (m) => m.cats.slice().sort((x, y) => x.rank - y.rank).map((c) => MEDIA_LABEL[c.cat] + ' ' + c.rank + '.').join(' · ');
   const mediaUrl = (m) => {
@@ -2057,6 +2120,7 @@
       const name = el('span', 'ar-name');
       const nm = el('strong', '', r.name);
       if (r.new) nm.appendChild(el('span', 'tag tag-ok', 'YENİ'));
+      if (r.org !== undefined) originTags(r.org, r.name).forEach((t) => nm.appendChild(t));
       name.appendChild(nm);
       name.appendChild(el('small', '', r.sub));
       row.appendChild(name);
@@ -2096,14 +2160,14 @@
     const now7 = Date.now() / 1000 - 7 * 86400;
     mediaNew().filter((m) => m.ts > now7).forEach((m) => {
       const best = m.cats.slice().sort((x, y) => x.rank - y.rank)[0];
-      fresh.push({ ts: m.ts, name: m.name, sub: MEDIA_LABEL[best.cat] + ' ' + best.rank + '.', tab: best.cat, cats: m.cats.map((c) => c.cat) });
+      fresh.push({ ts: m.ts, name: m.name, org: m.org, sub: MEDIA_LABEL[best.cat] + ' ' + best.rank + '.', tab: best.cat, cats: m.cats.map((c) => c.cat) });
     });
     const seenBase = new Set();
     llm.filter((r) => relTs(r) > now7).sort((x, y) => y.score - x.score).forEach((r) => {
       const base = String(r.name).replace(/\s*\(.*?\)\s*/g, ' ').trim();
       if (seenBase.has(base)) return;
       seenBase.add(base);
-      fresh.push({ ts: relTs(r), name: base, sub: 'zekâ ' + NF[1].format(r.score), tab: 'zeka', cats: ['dil'] });
+      fresh.push({ ts: relTs(r), name: base, org: r.org, sub: 'zekâ ' + NF[1].format(r.score), tab: 'zeka', cats: ['dil'] });
     });
     if (fresh.length) {
       const strip = el('div', 'ms-new');
@@ -2112,7 +2176,7 @@
         const b = el('button', 'ms-new-item mc-' + (MCLASS_CSS[f.cats[0]] || 'dil'));
         b.type = 'button';
         const nmf = el('strong', '', f.name);
-        classTags(f.cats).forEach((t) => nmf.appendChild(t));
+        classTags(f.cats).concat(originTags(f.org, f.name)).forEach((t) => nmf.appendChild(t));
         b.appendChild(nmf);
         b.appendChild(el('small', '', f.sub));
         b.addEventListener('click', () => { msTab = f.tab; save('fp.ms', f.tab); renderRanking(); });
@@ -2138,27 +2202,27 @@
     const rel = (r) => (r.release ? ' · ' + new Date(r.release).toLocaleDateString('tr-TR', { month: 'short', year: 'numeric' }) : '');
     let rows, digits = 0, note = '';
     if (id === 'zeka') {
-      rows = llm.slice(0, 15).map((r) => ({ name: r.name, v: r.score, lo: r.score, hi: r.score, new: r.new,
+      rows = llm.slice(0, 15).map((r) => ({ org: r.org, name: r.name, v: r.score, lo: r.score, hi: r.score, new: r.new,
         sub: r.org + rel(r) + (r.pout != null ? ' · çıkış ' + usd2(r.pout) : '') }));
       digits = 1;
       note = 'Zekâ endeksi: Artificial Analysis\'in kendi yürüttüğü bilgi, akıl yürütme, matematik, bilim, kodlama ve ajan testlerinin bileşik puanı (0-100). İlk 15 model; aynı modelin düşünme seviyeleri ayrı satırdır.';
     } else if (id === 'kod') {
-      rows = wd.rows.map((r) => ({ name: r.name, v: r.rating, lo: r.lo, hi: r.hi, sub: (r.org ? r.org + ' · ' : '') + compact(r.votes) + ' oy' }));
+      rows = wd.rows.map((r) => ({ org: WEBDEV_ORG[String(r.org || '').toLowerCase()] || r.org, name: r.name, v: r.rating, lo: r.lo, hi: r.hi, sub: (r.org ? r.org + ' · ' : '') + compact(r.votes) + ' oy' }));
       note = 'Kodlama: LMArena WebDev — insanlar iki modelin yazdığı web uygulamasını kör karşılaştırıp oylar; puan Elo benzeri. Artificial Analysis\'in ücretsiz verisinde ayrı kodlama puanı olmadığı için bu tablo LMArena\'dan gelir. İlk 8 model.';
     } else if (id === 'hiz') {
       const strong = llm.slice(0, 60).filter((r) => r.tps);
-      rows = strong.sort((a, b) => b.tps - a.tps).slice(0, 15).map((r) => ({ name: r.name, v: r.tps, lo: r.tps, hi: r.tps,
+      rows = strong.sort((a, b) => b.tps - a.tps).slice(0, 15).map((r) => ({ org: r.org, name: r.name, v: r.tps, lo: r.tps, hi: r.tps,
         sub: r.org + ' · zekâ ' + NF[1].format(r.score) + (r.ttft != null ? ' · ilk token ' + NF[1].format(r.ttft) + ' sn' : '') }));
       note = 'Hız: saniyede üretilen çıkış token sayısı (sağlayıcıların ortalaması). Yalnızca zekâ endeksinde ilk 60\'taki modeller arasından; çok hızlı ama zayıf modeller dışarıda.';
     } else if (id === 'ucuz') {
       const bar = (llm[0] ? llm[0].score : 0) * 0.75;
       const ok = llm.filter((r) => r.score >= bar && r.pout != null && r.pin != null);
       rows = ok.map((r) => Object.assign({}, r, { mix: (3 * r.pin + r.pout) / 4 })).sort((a, b) => a.mix - b.mix).slice(0, 15)
-        .map((r) => ({ name: r.name, v: r.mix, lo: r.mix, hi: r.mix, label: usd2(r.mix),
+        .map((r) => ({ org: r.org, name: r.name, v: r.mix, lo: r.mix, hi: r.mix, label: usd2(r.mix),
           sub: r.org + ' · zekâ ' + NF[1].format(r.score) + ' · giriş ' + usd2(r.pin) + ' / çıkış ' + usd2(r.pout) }));
       note = 'Fiyat / zekâ: zekâ endeksi lider modelin en az %75\'i olan modeller, 1 milyon token başına karma fiyata göre en ucuzdan (3 birim giriş + 1 birim çıkış). En güçlü modele yakın işi en ucuza yapanlar üstte.';
     } else {
-      rows = aa.cats[id].map((r) => ({ name: r.name, v: r.elo, lo: r.elo - (r.ci || 0), hi: r.elo + (r.ci || 0), new: r.new,
+      rows = aa.cats[id].map((r) => ({ org: r.org, name: r.name, v: r.elo, lo: r.elo - (r.ci || 0), hi: r.elo + (r.ci || 0), new: r.new,
         sub: (r.org || '') + (r.ci != null ? ' · ±' + r.ci : '') }));
       note = 'Puan: insanların iki modelin çıktısını kör karşılaştırıp oyladığı Artificial Analysis arenasından hesaplanan Elo; ± güven aralığı, aralıklar örtüşüyorsa fark kesin değil. ' +
         'Yalnız en az 500 karşılaştırmaya girmiş güncel modeller alınır; yeni bir model birkaç gün sonra görünür. "YENİ": son 7 günde listeye girdi.';
@@ -2197,15 +2261,47 @@
 
   const llmOrg = (r) => r.org || '—';
   const relTs = (r) => (r.release ? Date.parse(r.release + (r.release.length === 10 ? 'T00:00:00Z' : '')) / 1000 : 0);
+  const TL_CLASSES = [['', 'Tümü'], ['dil', 'Dil'], ['vid', 'Video'], ['i2v', 'Görselden video'], ['img', 'Görsel']];
+  let tlClass = load('fp.tlc', '');
+  if (!TL_CLASSES.some((c) => c[0] === tlClass)) tlClass = '';
+  const baseName = (n) => String(n).replace(/\s*\((?:[^()]*?(?:max|xhigh|high|medium|low|minimal|reasoning|non-reasoning|default fallback)[^()]*)\)\s*/gi, ' ').replace(/\s+/g, ' ').trim();
   function renderTimeline() {
     const now = Date.now() / 1000;
     const media = mediaNew().map((m) => ({ media: true, name: m.name, org: m.org, slug: m.slug, ts: m.ts, ranks: mediaRanks(m), url: mediaUrl(m),
-      cats: m.cats.map((c) => c.cat) }));
-    const rows = aaLLM().filter((r) => relTs(r) && now - relTs(r) < 90 * 86400).map((r) => Object.assign({ ts: relTs(r) }, r))
-      .concat(media).sort((a, b) => b.ts - a.ts || (b.score || 0) - (a.score || 0));
+      cats: m.cats.map((c) => c.cat), cls: MCLASS_CSS[m.cats.map((c) => c.cat).sort()[0]] || 'vid',
+      clsAll: new Set(m.cats.map((c) => MCLASS_CSS[c.cat])) }));
+    // Aynı model, farklı düşünme seviyesi: tek satır; en yüksek zekâ puanı ve seviye sayısı
+    const byBase = new Map();
+    aaLLM().filter((r) => relTs(r) && now - relTs(r) < 90 * 86400).forEach((r) => {
+      const base = baseName(r.name);
+      const cur = byBase.get(base);
+      if (!cur) byBase.set(base, Object.assign({ ts: relTs(r), cls: 'dil', clsAll: new Set(['dil']), levels: 1 }, r, { name: base }));
+      else {
+        cur.levels += 1;
+        if (r.score > cur.score) Object.assign(cur, { score: r.score, slug: r.slug, pin: r.pin, pout: r.pout });
+        cur.ts = Math.min(cur.ts, relTs(r));
+      }
+    });
+    const rows = Array.from(byBase.values()).concat(media).sort((a, b) => b.ts - a.ts || (b.score || 0) - (a.score || 0));
+    // Tür süzgeci (sayılarıyla)
+    const cb = $('tl-class');
+    if (cb) {
+      cb.textContent = '';
+      TL_CLASSES.forEach(([id, label]) => {
+        const n = rows.filter((r) => !id || r.clsAll.has(id)).length;
+        const b = el('button', id ? 'mc-' + id : '', label + ' ' + n);
+        b.type = 'button';
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-selected', String(id === tlClass));
+        b.addEventListener('click', () => { tlClass = id; tlShown = 15; save('fp.tlc', id); renderTimeline(); });
+        cb.appendChild(b);
+      });
+    }
+    const byClass = rows.filter((r) => !tlClass || r.clsAll.has(tlClass));
     const orgs = {};
-    rows.forEach((r) => { orgs[llmOrg(r)] = (orgs[llmOrg(r)] || 0) + 1; });
+    byClass.forEach((r) => { orgs[llmOrg(r)] = (orgs[llmOrg(r)] || 0) + 1; });
     const top = Object.entries(orgs).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    if (tlOrg && !orgs[tlOrg]) tlOrg = '';
     const ob = $('tl-orgs');
     ob.textContent = '';
     top.forEach((o, i) => ob.appendChild(barButton(o[0], o[1], top[0][1], tlOrg === o[0], i, () => {
@@ -2215,8 +2311,12 @@
     })));
     const list = $('tl-list');
     list.textContent = '';
-    const shown = rows.filter((r) => !tlOrg || llmOrg(r) === tlOrg);
-    if (!shown.length) list.appendChild(el('li', 'empty', aa ? 'Son 90 günde kayıtlı model yok.' : 'Yükleniyor…'));
+    const shown = byClass.filter((r) => !tlOrg || llmOrg(r) === tlOrg);
+    if (!shown.length) {
+      list.appendChild(el('li', 'empty', !aa ? 'Yükleniyor…' : tlClass && tlClass !== 'dil'
+        ? 'Bu türde henüz yeni model kaydı yok. Video ve görsel modelleri, Artificial Analysis sıralamasına girdikleri gün buraya eklenir (takip 28 Kasım 2026\'da başladı).'
+        : 'Son 90 günde kayıtlı model yok.'));
+    }
     let lastDay = '';
     shown.slice(0, tlShown).forEach((r, i) => {
       const day = new Date(r.ts * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
@@ -2224,17 +2324,18 @@
       li.style.setProperty('--i', Math.min(i, 14));
       li.appendChild(el('time', '', day === lastDay ? '' : day));
       lastDay = day;
-      li.className = 'mc-' + (r.media ? (MCLASS_CSS[r.cats.slice().sort()[0]] || 'vid') : 'dil');
+      li.className = 'mc-' + r.cls;
       li.appendChild(el('i', 'tl-dot'));
       const a = el('a');
       a.href = r.media ? r.url : 'https://artificialanalysis.ai/models/' + encodeURIComponent(r.slug || '');
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       const nm = el('strong', '', r.name);
-      (r.media ? classTags(r.cats) : classTags(['dil'])).forEach((t) => nm.appendChild(t));
+      (r.media ? classTags(r.cats) : classTags(['dil'])).concat(originTags(r.org, r.name)).forEach((t) => nm.appendChild(t));
       a.appendChild(nm);
       a.appendChild(el('span', 'n-meta', r.media ? llmOrg(r) + ' · ' + r.ranks + ' (AA sıralamasına girdiği gün)'
-        : llmOrg(r) + ' · zekâ ' + NF[1].format(r.score) + (r.pout != null ? ' · $' + NF[2].format(r.pin || 0) + ' / $' + NF[2].format(r.pout) : '')));
+        : llmOrg(r) + ' · zekâ ' + NF[1].format(r.score) + (r.levels > 1 ? ' (' + r.levels + ' düşünme seviyesinin en yükseği)' : '') +
+          (r.pout != null ? ' · $' + NF[2].format(r.pin || 0) + ' / $' + NF[2].format(r.pout) : '')));
       li.appendChild(a);
       list.appendChild(li);
     });
@@ -2254,7 +2355,7 @@
       const sel = $(pair[0]);
       sel.textContent = '';
       cat.forEach((r) => {
-        const o = el('option', '', r.name + ' · ' + NF[1].format(r.score));
+        const o = el('option', '', r.name + ' · ' + NF[1].format(r.score) + '  ' + originText(r.org, r.name));
         o.value = key(r);
         o.selected = key(r) === pair[1];
         sel.appendChild(o);

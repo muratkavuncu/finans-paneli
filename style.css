@@ -1358,3 +1358,21 @@ input, select, textarea, .search, .cmp-pick select { font-size: 16px; }
 .tl li.mc-vid .tl-dot { background: var(--c4); }
 .tl li.mc-i2v .tl-dot { background: var(--c5); }
 .tl li.mc-img .tl-dot { background: var(--c3); }
+
+/* Model kökeni: bayrak ve açık/kapalı */
+.mflag { display: inline-block; margin-left: 6px; font-size: 13px; line-height: 1; vertical-align: 0; cursor: default; }
+.mopen { display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 6px; font-size: 10px; font-weight: 600; line-height: 1.5;
+  vertical-align: 1px; white-space: nowrap; border: 1px solid var(--line); color: var(--muted); }
+.mopen.open { color: var(--up); border-color: color-mix(in srgb, var(--up) 45%, transparent); }
+.mopen.open::before { content: "◇ "; font-size: 9px; }
+.mopen.closed::before { content: "▪ "; font-size: 9px; }
+.mlegend-t { margin: -2px 0 10px; font-size: 11.5px; line-height: 1.8; }
+.mlegend-t .mopen { margin-left: 0; }
+/* Tür süzgeci: seçili düğme sınıf renginde */
+.tl-class button.mc-dil { --m: var(--c2); }
+.tl-class button.mc-vid { --m: var(--c4); }
+.tl-class button.mc-i2v { --m: var(--c5); }
+.tl-class button.mc-img { --m: var(--c3); }
+.tl-class button[class*="mc-"][aria-selected="true"] { background: var(--m); border-color: var(--m); color: #fff; }
+.ms-new-item .mflag { font-size: 11px; margin-left: 4px; }
+.ms-new-item .mopen { font-size: 9px; padding: 0 4px; }
