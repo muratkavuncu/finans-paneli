@@ -1930,7 +1930,7 @@
       list.appendChild(li);
     });
     $('ai-more').hidden = items.length <= aiShown;
-    $('ai-updated').textContent = all.length + ' haber · son 7 gün · güncellendi: ' + ago(news.updated);
+    $('ai-updated').textContent = all.length + ' haber · ' + ago(news.updated);
   }
 
   // ---------- AI sekmesi: modeller, demolar, makaleler, projeler ----------
@@ -2624,6 +2624,12 @@
   }
 
   // ---------- Özet: "AI'da bugün" ----------
+  // Özet "AI'da bugün": günün öne çıkan gelişmesi kısa özetiyle (sayfa değiştirmeden okunur) + iki başlık + model bilgisi
+  function ozAiScore(n, now) {
+    const age = (now - n.ts) / 3600;
+    return (n.n || 1) * 3 + (n.official ? 2 : 0) + (n.topic === 'model' ? 3 : n.topic === 'benchmark' || n.topic === 'urun' ? 1 : 0) +
+      (n.desc ? 1 : 0) - age / 8;
+  }
   function renderOzAi() {
     const box = $('oz-ai');
     box.textContent = '';
@@ -2639,18 +2645,43 @@
     };
     const all = news && Array.isArray(news.ai) ? news.ai : [];
     const now = Date.now() / 1000;
-    const fresh = all.filter((n) => now - n.ts < 172800);
-    const hot = fresh.filter((n) => n.n >= 2).sort((a, b) => (b.n - a.n) || (b.ts - a.ts))[0];
-    const pick = hot || fresh.find((n) => n.topic === 'model') || fresh.find((n) => n.official) || all[0];
-    if (pick) {
-      row(hot ? 'Çok konuşulan' : pick.topic === 'model' ? 'Model haberi' : 'Son haber', pick.title,
-        pick.source + (pick.n >= 2 ? ' · ' + pick.n + ' kaynak' : '') + ' · ' + ago(pick.ts), /^https?:\/\//.test(pick.url) ? pick.url : '');
+    let pool = all.filter((n) => now - n.ts < 86400 && n.topic !== 'genel');
+    if (pool.length < 3) pool = all.filter((n) => now - n.ts < 172800);
+    const ranked = pool.slice().sort((x, y) => ozAiScore(y, now) - ozAiScore(x, now));
+    const top = ranked[0];
+    if (top) {
+      // Öne çıkan: başlık + yayıncının kısa özeti, okumak için haberi açmak gerekmez
+      const li = el('li', 'oz-ai-top');
+      const lab = top.n >= 2 ? 'Günün öne çıkanı · ' + top.n + ' yayın yazdı' : top.official ? 'Günün öne çıkanı · resmi duyuru'
+        : top.topic === 'model' ? 'Günün öne çıkanı · yeni model' : 'Günün öne çıkanı';
+      li.appendChild(el('span', 'label', lab));
+      li.appendChild(el('strong', 'oz-ai-h', top.title));
+      if (top.desc) li.appendChild(el('p', 'oz-ai-desc', String(top.desc).slice(0, 320) + (String(top.desc).length > 320 ? '…' : '')));
+      const meta = el('span', 'n-meta', top.source + (top.also && top.also.length ? ', ' + top.also.slice(0, 2).join(', ') : '') + ' · ' + ago(top.ts));
+      li.appendChild(meta);
+      if (/^https?:\/\//.test(top.url)) {
+        const go = el('a', 'oz-ai-go', 'Haberi aç ›');
+        go.href = top.url;
+        go.target = '_blank';
+        go.rel = 'noopener noreferrer';
+        li.appendChild(go);
+      }
+      box.appendChild(li);
     }
-    const d = aiData;
-    const m = d && Array.isArray(d.models) ? d.models.find((r) => r && r.name && safeUrl(r.url, 'openrouter.ai')) : null;
-    if (m) row('Son çıkan model', m.name, (m.ts ? ago(m.ts) + ' · ' : '') + (m.ctx ? compact(m.ctx) + ' bağlam' : 'OpenRouter'), safeUrl(m.url, 'openrouter.ai'));
-    const ar = d && Array.isArray(d.arena) ? d.arena.find((a) => a.id === 'text' && Array.isArray(a.rows) && a.rows.length) : null;
-    if (ar) row('LMArena metin lideri', ar.rows[0].name, NF[0].format(ar.rows[0].rating) + ' puan' + (ar.rows[1] ? ' · ikinci: ' + ar.rows[1].name : ''), '');
+    // Ayrıca: farklı yayından iki başlık daha
+    // Ayrıca: model, benchmark, araştırma, açık kaynak ya da birden çok yayının yazdığı haberler (sıradan ürün haberleri değil)
+    ranked.slice(1).filter((n) => n.n >= 2 || ['model', 'benchmark', 'arastirma', 'acik', 'hizmet'].includes(n.topic) || n.official)
+      .slice(0, 2).forEach((n) => {
+      row('Ayrıca', n.title, n.source + (n.n >= 2 ? ' · ' + n.n + ' kaynak' : '') + ' · ' + ago(n.ts), /^https?:\/\//.test(n.url) ? n.url : '');
+    });
+    // Modeller: Artificial Analysis'ten son çıkan ve zekâda lider
+    const llm = typeof aaLLM === 'function' && aa ? aaLLM() : [];
+    if (llm.length) {
+      const newest = llm.filter((r) => r.release).sort((x, y) => relTs(y) - relTs(x) || y.score - x.score)[0];
+      if (newest) row('Son çıkan model', String(newest.name).replace(/\s*\(.*?\)\s*/g, ' ').trim(),
+        newest.org + ' · ' + ago(relTs(newest)) + ' · zekâ ' + NF[1].format(newest.score), 'https://artificialanalysis.ai/models/' + encodeURIComponent(newest.slug || ''));
+      row('Zekâda lider', llm[0].name, llm[0].org + ' · zekâ endeksi ' + NF[1].format(llm[0].score) + (llm[1] ? ' · ikinci: ' + llm[1].name : ''), '');
+    }
     if (!box.children.length) box.appendChild(el('li', 'empty', 'AI verisi henüz yüklenmedi.'));
   }
 

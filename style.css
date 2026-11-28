@@ -1278,3 +1278,13 @@ html { -webkit-tap-highlight-color: transparent; }
 .ai-nums .ai-num:hover { border-color: var(--line); }
 .ai-nums .ai-num:active { transform: scale(.98); }
 .ai-nums .ai-num:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Başlıkta "i" düğmesi varsa satır kırılmaz; uzun not kısalır */
+.panel-head:has(.info-btn) { flex-wrap: nowrap; }
+.panel-head:has(.info-btn) .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-head:has(.info-btn) h2 { flex: none; }
+/* Özet: günün öne çıkan AI gelişmesi, özetiyle */
+.oz-ai .oz-ai-top { display: grid; gap: 4px; padding: 4px 0 12px; }
+.oz-ai-h { font-size: 15.5px; line-height: 1.35; }
+.oz-ai-desc { margin: 2px 0 0; font-size: 13.5px; line-height: 1.5; color: color-mix(in srgb, var(--fg) 82%, var(--muted)); }
+.oz-ai-go { justify-self: start; margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; padding: 4px 0 !important; display: inline !important; }
