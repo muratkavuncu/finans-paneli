@@ -21,7 +21,7 @@ BASE = "https://artificialanalysis.ai/api/v2"
 REFRESH = 12 * 3600
 TOP = 15
 NEW_DAYS = 7
-VERSION = 5   # veri biçimi değişince bir sonraki çalışma beklemeden yeniler
+VERSION = 6   # veri biçimi değişince bir sonraki çalışma beklemeden yeniler
 NEW_MEDIA_DAYS = 30
 # Takip başlamadan önce çıkmış, tarihi bilinen önemli modeller (ilk çalışmada "eski" sayılmasınlar)
 KNOWN = {"magi-2": int(time.mktime((2026, 11, 24, 12, 0, 0, 0, 0, 0)))}
