@@ -1932,121 +1932,45 @@
     });
   }
 
-  // ---------- Model sıralamaları (LMArena açık verisi) ----------
-  const ARENA_LABELS = { text: 'Metin', webdev: 'Web kodlama', vision: 'Görsel anlama', search: 'Arama',
-    text_to_image: 'Görsel üretme', text_to_video: 'Video üretme' };
-  let arenaTab = load('fp.arena', 'text');
+  // ---------- Model sıralaması: Artificial Analysis (zekâ, hız, fiyat, video, görsel) + LMArena WebDev (kodlama) ----------
+  // AA'nın ücretsiz API'sinde kodlama puanı yok (Kodlama Endeksi kaldırıldı, Coding Agent Index ücretli); kodlama LMArena'dan
+  const MS_TABS = [
+    ['zeka', 'Zekâ'], ['kod', 'Kodlama'], ['hiz', 'Hız'], ['ucuz', 'Fiyat / zekâ'],
+    ['t2va', 'Video (sesli)'], ['t2v', 'Video'], ['i2va', 'Görselden video (sesli)'], ['i2v', 'Görselden video'], ['t2i', 'Görsel'],
+  ];
+  let aa = null, msTab = load('fp.ms', 'zeka');
+  if (!MS_TABS.some((t) => t[0] === msTab)) msTab = 'zeka';
+  const aaLLM = () => (aa && Array.isArray(aa.llm_all) && aa.llm_all.length ? aa.llm_all : (aa && aa.cats && aa.cats.llm) || []);
+  const webdev = () => (aiData && Array.isArray(aiData.arena) ? aiData.arena.find((x) => x.id === 'webdev') : null);
+  const usd2 = (v) => (v == null ? '—' : v === 0 ? 'ücretsiz' : '$' + NF[2].format(v));
 
-  // Sıralamada henüz yer almayan yeni modeller (OpenRouter kataloğu, son 21 gün)
-  const MAJOR_LABS = /^(openai|anthropic|google|meta|xai|x-ai|deepseek|qwen|alibaba|mistral|moonshot|moonshotai|z\.ai|zhipu|minimax|microsoft|amazon|nvidia)$/i;
-  const normName = (t) => String(t || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9.]+/g, '');
-  function renderArenaNew(all, cur) {
-    const box = $('ar-new'), list = $('ar-new-list');
-    list.textContent = '';
-    if (!['text', 'webdev', 'vision', 'search'].includes(cur.id)) { box.hidden = true; return; }
-    box.querySelector('.label').textContent = 'Yeni çıktı, bu tabloda henüz yok';
-    // Yalnızca bu tablo: bir model metin tablosunda yokken webdev'de olabilir
-    const ranked = (Array.isArray(cur.names) ? cur.names : cur.rows.map((r) => r.name)).map(normName);
-    const since = Date.now() / 1000 - 35 * 86400;
-    const fresh = catalog().filter((r) => r.ts > since && MAJOR_LABS.test(orgOf(r))).sort((a, b) => b.ts - a.ts).filter((r) => {
-      const k = normName(shortName(r));
-      return k.length >= 3 && !ranked.some((n) => n === k || n.startsWith(k) || k.startsWith(n) && n.length >= 6);
-    }).slice(0, 8);
-    box.hidden = !fresh.length;
-    fresh.forEach((r) => {
-      const a = el('a', 'ar-new-item');
-      a.href = safeUrl(r.url, 'openrouter.ai');
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.appendChild(el('strong', '', shortName(r)));
-      a.appendChild(el('small', '', orgOf(r) + ' · ' + ago(r.ts)));
-      list.appendChild(a);
-    });
-  }
-
-  function renderArena() {
-    const all = aiData && Array.isArray(aiData.arena) ? aiData.arena.filter((a) => ARENA_LABELS[a.id] && Array.isArray(a.rows) && a.rows.length) : [];
-    const tabs = $('ar-tabs'), box = $('ar-list');
-    tabs.textContent = '';
-    box.textContent = '';
-    if (!all.length) { box.appendChild(el('p', 'empty', 'Sıralama verisi henüz yok.')); return; }
-    const cur = all.find((a) => a.id === arenaTab) || all[0];
-    all.forEach((a) => {
-      const b = el('button', '', ARENA_LABELS[a.id]);
-      b.type = 'button';
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(a === cur));
-      b.addEventListener('click', () => { arenaTab = a.id; save('fp.arena', a.id); renderArena(); });
-      tabs.appendChild(b);
-    });
-    $('ar-date').textContent = 'LMArena' + (cur.date ? ' · ' + new Date(cur.date + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }) : '');
-    // Eksen sıfırdan başlamaz: puanlar birbirine yakın, o yüzden çubuk yerine nokta ve aralık çizilir
-    const lo = Math.min(...cur.rows.map((r) => r.lo)), hi = Math.max(...cur.rows.map((r) => r.hi));
-    const pad = Math.max(1, (hi - lo) * 0.06), span = hi - lo + 2 * pad;
-    const pos = (v) => ((v - lo + pad) / span * 100).toFixed(1) + '%';
-    cur.rows.forEach((r, i) => {
-      const row = el('div', 'ar-row');
-      row.style.setProperty('--i', i);
-      row.appendChild(el('span', 'ai-rank', r.rank));
-      const name = el('span', 'ar-name');
-      name.appendChild(el('strong', '', r.name));
-      name.appendChild(el('small', '', (r.org ? r.org + ' · ' : '') + '±' + Math.round((r.hi - r.lo) / 2) + ' · ' + compact(r.votes) + ' oy'));
-      row.appendChild(name);
-      row.appendChild(el('span', 'ar-val', NF[0].format(r.rating)));
-      const track = el('span', 'ar-track');
-      const ci = el('i', 'ar-ci');
-      ci.style.left = pos(r.lo);
-      ci.style.width = ((r.hi - r.lo) / span * 100).toFixed(1) + '%';
-      const dot = el('i', 'ar-dot');
-      dot.style.left = pos(r.rating);
-      track.appendChild(ci);
-      track.appendChild(dot);
-      row.appendChild(track);
-      box.appendChild(row);
-    });
-    renderArenaNew(all, cur);
-  }
-
-  // ---------- Artificial Analysis (ücretsiz API; data/aa.json günde iki kez yenilenir) ----------
-  const AA_TABS = [['llm', 'Dil modelleri'], ['t2va', 'Video (sesli)'], ['t2v', 'Video'], ['i2va', 'Görselden video (sesli)'], ['i2v', 'Görselden video'], ['t2i', 'Görsel']];
-  let aa = null, aaTab = load('fp.aa', 'llm');
   async function loadAa() {
     try {
       const r = await fetch('data/aa.json?t=' + Math.floor(Date.now() / 600000), { cache: 'no-store' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       aa = await r.json();
-      renderAa();
+      renderModels();
     } catch (err) { /* bir sonraki açılışta yeniden denenir */ }
   }
-  function renderAa() {
-    const tabs = $('aa-tabs'), box = $('aa-list');
-    tabs.textContent = '';
-    box.textContent = '';
-    if (!aa || !aa.cats) {
-      $('aa-date').textContent = 'anahtar bekleniyor';
-      box.appendChild(el('p', 'empty', aa && aa.status === 'nokey'
-        ? 'API anahtarı GitHub\'a eklenince sıralamalar burada görünür.' : 'Sıralama yükleniyor…'));
-      return;
-    }
-    const avail = AA_TABS.filter((t) => Array.isArray(aa.cats[t[0]]) && aa.cats[t[0]].length);
-    if (!avail.length) { box.appendChild(el('p', 'empty', 'Sıralama verisi henüz yok.')); return; }
-    const cur = avail.find((t) => t[0] === aaTab) || avail[0];
-    avail.forEach((t) => {
-      const b = el('button', '', t[1]);
-      b.type = 'button';
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(t === cur));
-      b.addEventListener('click', () => { aaTab = t[0]; save('fp.aa', t[0]); renderAa(); });
-      tabs.appendChild(b);
-    });
-    $('aa-date').textContent = aa.updated ? ago(aa.updated) + ' güncellendi' : '';
-    const llm = cur[0] === 'llm';
-    const rows = aa.cats[cur[0]].map((r) => {
-      const v = llm ? r.score : r.elo, ci = llm ? 0 : (r.ci || 0);
-      return Object.assign({}, r, { v, lo: v - ci, hi: v + ci });
-    });
+  function renderModels() {
+    renderRanking();
+    renderTimeline();
+    renderCompare();
+  }
+
+  function heroCard(box, label, r, val, sub) {
+    const c = el('div', 'ms-card');
+    c.appendChild(el('span', 'label', label));
+    c.appendChild(el('strong', '', r ? r.name : '—'));
+    c.appendChild(el('span', 'ms-val', val));
+    c.appendChild(el('span', 'sub', sub));
+    box.appendChild(c);
+  }
+
+  // Satırlar: { name, org, v, lo, hi, sub, new } — nokta ve (varsa) güven aralığı
+  function drawRows(box, rows, digits) {
     const lo = Math.min(...rows.map((r) => r.lo)), hi = Math.max(...rows.map((r) => r.hi));
-    const pad = Math.max(1, (hi - lo) * 0.06), span = hi - lo + 2 * pad;
+    const pad = Math.max(1e-6, (hi - lo) * 0.06) || 1, span = hi - lo + 2 * pad;
     const pos = (v) => ((v - lo + pad) / span * 100).toFixed(1) + '%';
     rows.forEach((r, i) => {
       const row = el('div', 'ar-row');
@@ -2056,16 +1980,11 @@
       const nm = el('strong', '', r.name);
       if (r.new) nm.appendChild(el('span', 'tag tag-ok', 'YENİ'));
       name.appendChild(nm);
-      let sub = r.org || '';
-      if (llm) {
-        if (r.coding != null) sub += ' · kodlama ' + NF[0].format(r.coding);
-        if (r.release) sub += ' · ' + new Date(r.release).toLocaleDateString('tr-TR', { month: 'short', year: 'numeric' });
-      } else if (r.ci != null) sub += ' · ±' + r.ci;
-      name.appendChild(el('small', '', sub));
+      name.appendChild(el('small', '', r.sub));
       row.appendChild(name);
-      row.appendChild(el('span', 'ar-val', NF[llm ? 1 : 0].format(r.v)));
+      row.appendChild(el('span', 'ar-val', r.label || NF[digits].format(r.v)));
       const track = el('span', 'ar-track');
-      if (!llm) {
+      if (r.hi > r.lo) {
         const ci = el('i', 'ar-ci');
         ci.style.left = pos(r.lo);
         ci.style.width = ((r.hi - r.lo) / span * 100).toFixed(1) + '%';
@@ -2077,10 +1996,71 @@
       row.appendChild(track);
       box.appendChild(row);
     });
-    $('aa-note').textContent = llm
-      ? 'Zekâ endeksi: Artificial Analysis\'in kendi yürüttüğü bilgi, akıl yürütme, matematik ve kodlama testlerinin bileşik puanı; yüksek olan daha yetenekli. İlk 15 model.'
-      : 'Puan: insanların iki modelin çıktısını kör karşılaştırıp oyladığı arenadan hesaplanan Elo; ± güven aralığı, aralıklar örtüşüyorsa fark kesin değil. ' +
-        'Tabloya yalnız en az 500 karşılaştırmaya girmiş güncel modeller alınır; yeni bir model birkaç gün sonra görünür. "YENİ": son 7 günde listeye girdi. İlk 15 model.';
+  }
+
+  function renderRanking() {
+    const llm = aaLLM(), wd = webdev();
+    const tabs = $('ms-tabs'), box = $('ms-list'), hero = $('ms-hero');
+    tabs.textContent = '';
+    box.textContent = '';
+    hero.textContent = '';
+    if (!llm.length && !wd) {
+      $('ms-date').textContent = aa && aa.status === 'nokey' ? 'anahtar bekleniyor' : 'yükleniyor…';
+      box.appendChild(el('p', 'empty', 'Sıralama yükleniyor…'));
+      return;
+    }
+    // Öne çıkanlar: zekâda ve kodlamada lider
+    const top = llm[0], wtop = wd && wd.rows[0];
+    heroCard(hero, 'Zekâda 1.', top, top ? NF[1].format(top.score) : '—', top ? top.org + ' · zekâ endeksi' : '');
+    heroCard(hero, 'Kodlamada 1.', wtop, wtop ? NF[0].format(wtop.rating) : '—', wtop ? (wtop.org || '') + ' · WebDev puanı' : '');
+
+    const avail = MS_TABS.filter((t) => {
+      if (t[0] === 'kod') return !!wd;
+      if (['zeka', 'hiz', 'ucuz'].includes(t[0])) return llm.length > 0;
+      return aa && aa.cats && Array.isArray(aa.cats[t[0]]) && aa.cats[t[0]].length;
+    });
+    const cur = avail.find((t) => t[0] === msTab) || avail[0];
+    avail.forEach((t) => {
+      const b = el('button', '', t[1]);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(t === cur));
+      b.addEventListener('click', () => { msTab = t[0]; save('fp.ms', t[0]); renderRanking(); });
+      tabs.appendChild(b);
+    });
+    const id = cur[0];
+    const rel = (r) => (r.release ? ' · ' + new Date(r.release).toLocaleDateString('tr-TR', { month: 'short', year: 'numeric' }) : '');
+    let rows, digits = 0, note = '';
+    if (id === 'zeka') {
+      rows = llm.slice(0, 15).map((r) => ({ name: r.name, v: r.score, lo: r.score, hi: r.score, new: r.new,
+        sub: r.org + rel(r) + (r.pout != null ? ' · çıkış ' + usd2(r.pout) : '') }));
+      digits = 1;
+      note = 'Zekâ endeksi: Artificial Analysis\'in kendi yürüttüğü bilgi, akıl yürütme, matematik, bilim, kodlama ve ajan testlerinin bileşik puanı (0-100). İlk 15 model; aynı modelin düşünme seviyeleri ayrı satırdır.';
+    } else if (id === 'kod') {
+      rows = wd.rows.map((r) => ({ name: r.name, v: r.rating, lo: r.lo, hi: r.hi, sub: (r.org ? r.org + ' · ' : '') + compact(r.votes) + ' oy' }));
+      note = 'Kodlama: LMArena WebDev — insanlar iki modelin yazdığı web uygulamasını kör karşılaştırıp oylar; puan Elo benzeri. Artificial Analysis\'in ücretsiz verisinde ayrı kodlama puanı olmadığı için bu tablo LMArena\'dan gelir. İlk 8 model.';
+    } else if (id === 'hiz') {
+      const strong = llm.slice(0, 60).filter((r) => r.tps);
+      rows = strong.sort((a, b) => b.tps - a.tps).slice(0, 15).map((r) => ({ name: r.name, v: r.tps, lo: r.tps, hi: r.tps,
+        sub: r.org + ' · zekâ ' + NF[1].format(r.score) + (r.ttft != null ? ' · ilk token ' + NF[1].format(r.ttft) + ' sn' : '') }));
+      note = 'Hız: saniyede üretilen çıkış token sayısı (sağlayıcıların ortalaması). Yalnızca zekâ endeksinde ilk 60\'taki modeller arasından; çok hızlı ama zayıf modeller dışarıda.';
+    } else if (id === 'ucuz') {
+      const bar = (llm[0] ? llm[0].score : 0) * 0.75;
+      const ok = llm.filter((r) => r.score >= bar && r.pout != null && r.pin != null);
+      rows = ok.map((r) => Object.assign({}, r, { mix: (3 * r.pin + r.pout) / 4 })).sort((a, b) => a.mix - b.mix).slice(0, 15)
+        .map((r) => ({ name: r.name, v: r.mix, lo: r.mix, hi: r.mix, label: usd2(r.mix),
+          sub: r.org + ' · zekâ ' + NF[1].format(r.score) + ' · giriş ' + usd2(r.pin) + ' / çıkış ' + usd2(r.pout) }));
+      note = 'Fiyat / zekâ: zekâ endeksi lider modelin en az %75\'i olan modeller, 1 milyon token başına karma fiyata göre en ucuzdan (3 birim giriş + 1 birim çıkış). En güçlü modele yakın işi en ucuza yapanlar üstte.';
+    } else {
+      rows = aa.cats[id].map((r) => ({ name: r.name, v: r.elo, lo: r.elo - (r.ci || 0), hi: r.elo + (r.ci || 0), new: r.new,
+        sub: (r.org || '') + (r.ci != null ? ' · ±' + r.ci : '') }));
+      note = 'Puan: insanların iki modelin çıktısını kör karşılaştırıp oyladığı Artificial Analysis arenasından hesaplanan Elo; ± güven aralığı, aralıklar örtüşüyorsa fark kesin değil. ' +
+        'Yalnız en az 500 karşılaştırmaya girmiş güncel modeller alınır; yeni bir model birkaç gün sonra görünür. "YENİ": son 7 günde listeye girdi.';
+    }
+    drawRows(box, rows, digits);
+    $('ms-note').textContent = note;
+    $('ms-date').textContent = id === 'kod' ? 'LMArena' + (wd.date ? ' · ' + new Date(wd.date + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }) : '')
+      : 'Artificial Analysis' + (aa && aa.updated ? ' · ' + ago(aa.updated) : '');
   }
 
   // ---------- Model zaman çizelgesi, karşılaştırma, proje sürümleri ----------
@@ -2108,11 +2088,13 @@
     return b;
   }
 
+  const llmOrg = (r) => r.org || '—';
+  const relTs = (r) => (r.release ? Date.parse(r.release + (r.release.length === 10 ? 'T00:00:00Z' : '')) / 1000 : 0);
   function renderTimeline() {
     const now = Date.now() / 1000;
-    const rows = catalog().filter((r) => r.ts && now - r.ts < 60 * 86400);
+    const rows = aaLLM().filter((r) => relTs(r) && now - relTs(r) < 90 * 86400).sort((a, b) => relTs(b) - relTs(a) || b.score - a.score);
     const orgs = {};
-    rows.forEach((r) => { orgs[orgOf(r)] = (orgs[orgOf(r)] || 0) + 1; });
+    rows.forEach((r) => { orgs[llmOrg(r)] = (orgs[llmOrg(r)] || 0) + 1; });
     const top = Object.entries(orgs).sort((a, b) => b[1] - a[1]).slice(0, 8);
     const ob = $('tl-orgs');
     ob.textContent = '';
@@ -2123,56 +2105,58 @@
     })));
     const list = $('tl-list');
     list.textContent = '';
-    const shown = rows.filter((r) => !tlOrg || orgOf(r) === tlOrg);
-    if (!shown.length) list.appendChild(el('li', 'empty', 'Son 60 günde kayıtlı model yok.'));
+    const shown = rows.filter((r) => !tlOrg || llmOrg(r) === tlOrg);
+    if (!shown.length) list.appendChild(el('li', 'empty', aa ? 'Son 90 günde kayıtlı model yok.' : 'Yükleniyor…'));
     let lastDay = '';
     shown.slice(0, tlShown).forEach((r, i) => {
-      const day = new Date(r.ts * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+      const day = new Date(relTs(r) * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
       const li = el('li');
       li.style.setProperty('--i', Math.min(i, 14));
       li.appendChild(el('time', '', day === lastDay ? '' : day));
       lastDay = day;
       li.appendChild(el('i', 'tl-dot'));
       const a = el('a');
-      a.href = safeUrl(r.url, 'openrouter.ai');
+      a.href = 'https://artificialanalysis.ai/models/' + encodeURIComponent(r.slug || '');
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      a.appendChild(el('strong', '', shortName(r)));
-      a.appendChild(el('span', 'n-meta', orgOf(r) + (r.ctx ? ' · ' + compact(r.ctx) + ' bağlam' : '') + ' · '
-        + (!r.in && !r.out ? 'ücretsiz' : '$' + NF[2].format(r.in) + ' / $' + NF[2].format(r.out))));
+      a.appendChild(el('strong', '', r.name));
+      a.appendChild(el('span', 'n-meta', llmOrg(r) + ' · zekâ ' + NF[1].format(r.score) +
+        (r.pout != null ? ' · $' + NF[2].format(r.pin || 0) + ' / $' + NF[2].format(r.pout) : '')));
       li.appendChild(a);
       list.appendChild(li);
     });
     $('tl-more').hidden = shown.length <= tlShown;
   }
 
-  let cmpA = load('fp.cmpa', ''), cmpB = load('fp.cmpb', '');
+  let cmpA = load('fp.cmpa2', ''), cmpB = load('fp.cmpb2', '');
   function renderCompare() {
-    const cat = catalog();
+    const cat = aaLLM();
     const out = $('cmp-out');
     out.textContent = '';
     if (cat.length < 2) { out.appendChild(el('p', 'empty', 'Model listesi henüz yok.')); return; }
-    if (!cat.some((r) => r.id === cmpA)) cmpA = cat[0].id;
-    if (!cat.some((r) => r.id === cmpB) || cmpB === cmpA) cmpB = (cat.find((r) => r.id !== cmpA) || cat[1]).id;
-    const sorted = cat.slice().sort((x, y) => x.name.localeCompare(y.name, 'tr'));
+    const key = (r) => r.slug + '|' + r.name;
+    if (!cat.some((r) => key(r) === cmpA)) cmpA = key(cat[0]);
+    if (!cat.some((r) => key(r) === cmpB) || cmpB === cmpA) cmpB = key(cat.find((r) => key(r) !== cmpA && r.org !== cat[0].org) || cat[1]);
     [['cmp-a', cmpA], ['cmp-b', cmpB]].forEach((pair) => {
       const sel = $(pair[0]);
       sel.textContent = '';
-      sorted.forEach((r) => {
-        const o = el('option', '', r.name);
-        o.value = r.id;
-        o.selected = r.id === pair[1];
+      cat.forEach((r) => {
+        const o = el('option', '', r.name + ' · ' + NF[1].format(r.score));
+        o.value = key(r);
+        o.selected = key(r) === pair[1];
         sel.appendChild(o);
       });
     });
-    const a = cat.find((r) => r.id === cmpA), b = cat.find((r) => r.id === cmpB);
-    const date = (r) => (r.ts ? new Date(r.ts * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
-    const usdM = (v) => (v ? '$' + NF[2].format(v) : 'ücretsiz');
-    [['Bağlam boyutu (token)', (r) => r.ctx, (v) => (v ? compact(v) : '—')],
-      ['Giriş fiyatı (1M token)', (r) => r.in, usdM],
-      ['Çıkış fiyatı (1M token)', (r) => r.out, usdM]].forEach((m, i) => {
+    const a = cat.find((r) => key(r) === cmpA), b = cat.find((r) => key(r) === cmpB);
+    // (etiket, değer, biçim, küçük olan mı iyi)
+    [['Zekâ endeksi', (r) => r.score, (v) => (v == null ? '—' : NF[1].format(v)), false],
+      ['Hız (token / sn)', (r) => r.tps, (v) => (v == null ? '—' : NF[0].format(v)), false],
+      ['İlk token süresi (sn)', (r) => r.ttft, (v) => (v == null ? '—' : NF[2].format(v)), true],
+      ['Giriş fiyatı (1M token)', (r) => r.pin, usd2, true],
+      ['Çıkış fiyatı (1M token)', (r) => r.pout, usd2, true],
+      ['Zekâ testinin maliyeti', (r) => r.cost, (v) => (v == null ? '—' : '$' + NF[0].format(v)), true]].forEach((m, i) => {
       const box = el('div', 'cmp-row');
-      box.appendChild(el('div', 'label', m[0]));
+      box.appendChild(el('div', 'label', m[0] + (m[3] ? ' · düşük iyi' : '')));
       const max = Math.max(m[1](a) || 0, m[1](b) || 0, 1e-9);
       [[a, 'cmp-a'], [b, 'cmp-b']].forEach((x) => {
         const line = el('div', 'cmp-line');
@@ -2188,11 +2172,12 @@
       out.appendChild(box);
     });
     const meta = el('div', 'cmp-row');
-    meta.appendChild(el('div', 'label', 'OpenRouter\'a eklenme'));
+    meta.appendChild(el('div', 'label', 'Çıkış tarihi'));
     [[a, 'cmp-a'], [b, 'cmp-b']].forEach((x) => {
       const line = el('div', 'cmp-date');
       line.appendChild(el('i', x[1]));
-      line.appendChild(el('span', '', shortName(x[0]) + ' · ' + date(x[0])));
+      line.appendChild(el('span', '', x[0].name + ' · ' + x[0].org + ' · ' +
+        (x[0].release ? new Date(relTs(x[0]) * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—')));
       meta.appendChild(line);
     });
     out.appendChild(meta);
@@ -2240,8 +2225,8 @@
       });
       tf.appendChild(b);
     });
-    $('cmp-a').addEventListener('change', (e) => { cmpA = e.target.value; save('fp.cmpa', cmpA); renderCompare(); });
-    $('cmp-b').addEventListener('change', (e) => { cmpB = e.target.value; save('fp.cmpb', cmpB); renderCompare(); });
+    $('cmp-a').addEventListener('change', (e) => { cmpA = e.target.value; save('fp.cmpa2', cmpA); renderCompare(); });
+    $('cmp-b').addEventListener('change', (e) => { cmpB = e.target.value; save('fp.cmpb2', cmpB); renderCompare(); });
     document.querySelectorAll('#ai-subs button').forEach((b) => {
       b.addEventListener('click', () => { aiSub = b.dataset.id; save('fp.aisub', aiSub); applyPage(); window.scrollTo(0, 0); });
     });
@@ -2632,8 +2617,6 @@
     const d = aiData;
     if (!d) return;
     const when = (r) => (r.ts ? ago(r.ts) + ' · ' : '');
-    aiRows('ai-models', d.models, 'openrouter.ai', (r) => r.name || r.id,
-      (r) => when(r) + (r.ctx ? compact(r.ctx) + ' token bağlam · ' : '') + priceText(r), (r) => r.ctx);
     countUp($('aip-models'), (d.models || []).filter((r) => r.ts && Date.now() / 1000 - r.ts < 604800).length);
     aiRows('ai-hfmodels', d.hf_models, 'huggingface.co', (r) => r.id,
       (r) => (r.task ? r.task + ' · ' : '') + '♥ ' + compact(r.likes) + ' · ' + compact(r.downloads) + ' indirme', (r) => r.likes);
@@ -2660,11 +2643,8 @@
     $('ai-toprepos-more').hidden = tr.length <= topShown;
     renderOzAi();
     renderQuote();
-    renderArena();
-    renderTimeline();
-    renderCompare();
+    renderModels();
     renderReleases();
-    $('ai-data-updated').textContent = d.updated ? 'güncellendi: ' + ago(d.updated) : '';
   }
 
   async function loadAiData() {

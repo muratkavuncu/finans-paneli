@@ -250,52 +250,41 @@
     <p class="hint events-note">Bu sitelerin çoğu verisini açık bir akışla paylaşmıyor; bu yüzden doğrudan siteye yönlendiriyorum. LMArena'nın açık verisi ve Artificial Analysis'in ücretsiz API'si ile gelen sıralamalar aşağıda grafik olarak var.</p>
   </section>
 
-  <section class="panel" data-page="ai" data-sub="modeller" aria-label="Model sıralamaları" hidden>
+  <section class="panel" data-page="ai" data-sub="modeller" aria-label="Model sıralaması" hidden>
     <div class="panel-head">
-      <h2>Model sıralamaları</h2>
-      <span class="hint" id="ar-date">LMArena</span>
+      <h2>Model sıralaması</h2>
+      <span class="hint" id="ms-date">yükleniyor…</span>
     </div>
-    <div class="chips" id="ar-tabs" role="tablist" aria-label="Sıralama türü"></div>
-    <div class="ar-list" id="ar-list"><p class="empty">Sıralama yükleniyor…</p></div>
-    <div class="ar-new" id="ar-new" hidden><div class="label">Yeni çıktı, sıralamada henüz yok</div><div class="ar-new-list" id="ar-new-list"></div></div>
-    <p class="hint ar-legend"><i class="ar-dot"></i> puan <i class="ar-ci"></i> güven aralığı · aralıklar örtüşüyorsa fark kesin değildir</p>
-    <p class="hint events-note">Kaynak: LMArena'nın Hugging Face'te yayımladığı açık veri kümesi (CC BY 4.0). Puan, insanların iki modelin yanıtını kör karşılaştırıp oyladığı düellolardan hesaplanan Elo benzeri bir değerdir; yüksek olan daha çok tercih edilmiş demektir. Doğruluğu ya da hızı ölçmez. İlk 8 model gösterilir. Yeni bir model tabloya ancak yeterli oy topladıktan sonra, genelde birkaç gün ile birkaç hafta içinde girer; "Yeni çıktı" satırı büyük laboratuvarların (OpenAI, Anthropic, Google, Meta, xAI, DeepSeek, Qwen, Mistral vb.) son 35 günde OpenRouter'a eklenen ama seçili tablonun ilk 100'ünde henüz bulunmayan modellerini gösterir. Ad eşleştirmesi otomatiktir; nadiren yanılabilir.</p>
-  </section>
-
-  <section class="panel" data-page="ai" data-sub="modeller" aria-label="Artificial Analysis sıralamaları" hidden>
-    <div class="panel-head">
-      <h2>Artificial Analysis</h2>
-      <span class="hint" id="aa-date">yükleniyor…</span>
-    </div>
-    <div class="chips" id="aa-tabs" role="tablist" aria-label="Kategori"></div>
-    <div class="ar-list" id="aa-list"><p class="empty">Sıralama yükleniyor…</p></div>
-    <p class="hint events-note" id="aa-note"></p>
-    <p class="hint aa-credit">Kaynak: <a href="https://artificialanalysis.ai/" target="_blank" rel="noopener noreferrer">Artificial Analysis</a></p>
+    <div class="ms-hero" id="ms-hero"></div>
+    <div class="chips" id="ms-tabs" role="tablist" aria-label="Sıralama"></div>
+    <div class="ar-list" id="ms-list"><p class="empty">Sıralama yükleniyor…</p></div>
+    <p class="hint events-note" id="ms-note"></p>
+    <p class="hint aa-credit">Kaynak: <a href="https://artificialanalysis.ai/" target="_blank" rel="noopener noreferrer">Artificial Analysis</a> · kodlama: <a href="https://lmarena.ai/leaderboard/webdev" target="_blank" rel="noopener noreferrer">LMArena WebDev</a> (CC BY 4.0)</p>
   </section>
 
   <section class="panel" data-page="ai" data-sub="modeller" aria-label="Model zaman çizelgesi" hidden>
     <div class="panel-head">
       <h2>Model zaman çizelgesi</h2>
-      <span class="hint">OpenRouter · son 60 gün</span>
+      <span class="hint">Artificial Analysis · son 90 gün</span>
     </div>
     <div class="label">Kim kaç model çıkardı · dokun, çizelgeyi süz</div>
     <div class="ai-topics" id="tl-orgs"></div>
     <ol class="tl" id="tl-list"></ol>
     <button type="button" class="more" id="tl-more" hidden>Daha fazla göster</button>
-    <p class="hint events-note">OpenRouter'a eklenme tarihine göre sıralanır; bu, modelin API üzerinden kullanıma açıldığı gündür ve duyuru tarihinden birkaç gün farklı olabilir. Yalnızca OpenRouter'da yer alan modeller görünür.</p>
+    <p class="hint events-note">Artificial Analysis'in kaydettiği çıkış tarihine göre sıralanır; yanında zekâ endeksi yazar. Yalnızca Artificial Analysis'in test ettiği modeller görünür; aynı modelin farklı düşünme seviyeleri ayrı satırdır.</p>
   </section>
 
   <section class="panel" data-page="ai" data-sub="modeller" aria-label="Model karşılaştırma" hidden>
     <div class="panel-head">
       <h2>Model karşılaştırma</h2>
-      <span class="hint">bağlam ve fiyat</span>
+      <span class="hint">zekâ, hız ve fiyat</span>
     </div>
     <div class="cmp-pick">
       <label><i class="cmp-a"></i><select id="cmp-a" aria-label="Birinci model"></select></label>
       <label><i class="cmp-b"></i><select id="cmp-b" aria-label="İkinci model"></select></label>
     </div>
     <div class="cmp" id="cmp-out"></div>
-    <p class="hint events-note">Bağlam boyutu ve 1 milyon token başına fiyat OpenRouter'dan gelir. Yetenek karşılaştırması değildir; hangi modelin daha iyi olduğunu göstermez. Bunun için yukarıdaki sıralamalara ya da Siteler bölümündeki kaynaklara bak. Listede en yeni 80 model vardır.</p>
+    <p class="hint events-note">Tüm değerler Artificial Analysis'ten: zekâ endeksi, saniyede üretilen token (hız), ilk token süresi, 1 milyon token başına giriş/çıkış fiyatı ve zekâ testinin tamamını çalıştırmanın maliyeti. Listede zekâ endeksi olan tüm modeller vardır; en güçlüler üstte.</p>
   </section>
 
   <section class="panel" data-page="ai" data-sub="gundem" aria-label="Çok konuşulanlar" hidden>
@@ -318,18 +307,11 @@
     <p class="hint events-note">Yapay zekâ laboratuvarlarının kendi duyuruları ve büyük teknoloji yayınlarının AI haberleri; başlıklar orijinal dilinde ve değiştirilmeden gösterilir. Uzman blogları tek kişinin görüşüdür. Konu etiketleri (model, ürün, benchmark, araştırma vb.) başlıktaki kelimelere göre otomatik verilir, yanılabilir. "N kaynak" aynı haberi kaç yayının yazdığını gösterir.</p>
   </section>
 
-  <div class="two" data-page="ai" data-sub="modeller" hidden>
-    <section class="panel" aria-label="Yeni çıkan modeller">
-      <div class="panel-head"><h2>Yeni çıkan modeller</h2><span class="hint" id="ai-data-updated"></span></div>
-      <ol class="news" id="ai-models"></ol>
-      <p class="hint events-note">OpenRouter'a en son eklenen modeller: bağlam boyutu ve 1 milyon token başına fiyat. Bir modelin burada görünmesi, API üzerinden kullanıma açıldığını gösterir.</p>
-    </section>
-    <section class="panel" aria-label="Trend modeller">
-      <div class="panel-head"><h2>Trend modeller</h2><span class="hint">Hugging Face · açık modeller</span></div>
-      <ol class="news" id="ai-hfmodels"></ol>
-      <p class="hint events-note">Hugging Face'te şu an en çok ilgi gören açık modeller; ♥ beğeni sayısıdır.</p>
-    </section>
-  </div>
+  <section class="panel" data-page="ai" data-sub="modeller" aria-label="Trend modeller" hidden>
+    <div class="panel-head"><h2>Trend açık modeller</h2><span class="hint">Hugging Face</span></div>
+    <ol class="news" id="ai-hfmodels"></ol>
+    <p class="hint events-note">Hugging Face'te şu an en çok ilgi gören açık ağırlıklı modeller; ♥ beğeni sayısıdır. Artificial Analysis sıralamasına henüz girmemiş açık modelleri burada erken görürsün.</p>
+  </section>
 
   <div class="two" data-page="ai" data-sub="kesfet" hidden>
     <section class="panel" aria-label="İlginç demolar">

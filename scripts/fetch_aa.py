@@ -19,6 +19,7 @@ BASE = "https://artificialanalysis.ai/api/v2"
 REFRESH = 12 * 3600
 TOP = 15
 NEW_DAYS = 7
+VERSION = 2   # veri biçimi değişince bir sonraki çalışma beklemeden yeniler
 # (kimlik, uç nokta) — medya arenaları
 MEDIA = [
     ("t2v", "/media/text-to-video/models/free"),
@@ -54,8 +55,9 @@ def creator(m):
 
 
 def llms():
+    """Zekâ endeksi olan tüm dil modelleri (karşılaştırma ve zaman çizelgesi için hepsi saklanır)."""
     rows, page = [], 1
-    while page <= 6:
+    while page <= 10:
         d = get("/language/models/free?page=%d" % page)
         rows += d.get("data") or []
         if not (d.get("pagination") or {}).get("has_more"):
@@ -68,11 +70,17 @@ def llms():
         if ii is None:
             continue
         pr = m.get("pricing") or {}
-        out.append({"slug": m.get("slug"), "name": m.get("name"), "org": creator(m), "score": round(ii, 1),
-                    "coding": ev.get("artificial_analysis_coding_index"), "agentic": ev.get("artificial_analysis_agentic_index"),
-                    "release": m.get("release_date"), "pin": pr.get("price_1m_input_tokens"), "pout": pr.get("price_1m_output_tokens")})
+        pf = m.get("performance_v3") or {}
+        cost = (m.get("artificial_analysis_intelligence_index_cost") or {}).get("total_cost")
+        c = m.get("model_creator") or {}
+        rnd = lambda v, n=2: round(v, n) if isinstance(v, (int, float)) else None
+        out.append({"slug": m.get("slug"), "name": m.get("name"), "org": c.get("name") or "", "color": c.get("color") or "",
+                    "score": round(ii, 1), "release": m.get("release_date"),
+                    "pin": rnd(pr.get("price_1m_input_tokens")), "pout": rnd(pr.get("price_1m_output_tokens")),
+                    "tps": rnd(pf.get("mean_output_tokens_per_second"), 0), "ttft": rnd(pf.get("mean_time_to_first_token_seconds")),
+                    "cost": rnd(cost, 0)})
     out.sort(key=lambda r: -r["score"])
-    return out[:TOP]
+    return out
 
 
 def media(path):
@@ -89,14 +97,16 @@ def main():
     if not KEY:
         out = prev if prev.get("cats") else {"updated": 0, "status": "nokey"}
         out["status"] = "nokey"
-    elif prev.get("cats") and now - prev.get("updated", 0) < REFRESH:
+    elif prev.get("cats") and prev.get("v") == VERSION and now - prev.get("updated", 0) < REFRESH:
         out = prev  # henüz yenileme zamanı değil; istek kotası korunur
     else:
         seen = dict(prev.get("seen") or {})
         baseline = not seen  # ilk çalışmada listedekiler "yeni" sayılmaz
         cats, errors = {}, []
+        llm_all = None
         try:
-            cats["llm"] = llms()
+            llm_all = llms()
+            cats["llm"] = llm_all[:TOP]
         except Exception as exc:
             errors.append("llm")
             print("HATA AA llm", repr(exc)[:160], file=sys.stderr)
@@ -117,8 +127,8 @@ def main():
                 r["new"] = bool(seen[k]) and now - seen[k] < NEW_DAYS * 86400
         if not cats:
             raise SystemExit("Artificial Analysis verisi alınamadı")
-        out = {"updated": now if len(errors) < 1 + len(MEDIA) else prev.get("updated", 0), "status": "ok",
-               "cats": cats, "seen": seen, "errors": errors}
+        out = {"v": VERSION, "updated": now if len(errors) < 1 + len(MEDIA) else prev.get("updated", 0), "status": "ok",
+               "cats": cats, "llm_all": llm_all if llm_all is not None else prev.get("llm_all") or [], "seen": seen, "errors": errors}
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(",", ":"))
