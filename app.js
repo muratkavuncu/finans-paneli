@@ -2093,9 +2093,9 @@
     return '';
   }
   const flagOf = (cc) => String.fromCodePoint(...[...cc].map((c) => 0x1F1E6 + c.charCodeAt(0) - 65));
-  function originTags(org, name) {
+  function originTags(org, name, forceOpen) {
     const out = [];
-    const st = openState(org, name);
+    const st = forceOpen ? 'open' : openState(org, name);
     if (st) {
       const t = el('span', 'mopen ' + st, st === 'open' ? 'Open' : st === 'partial' ? 'Open preview' : 'Closed');
       t.title = st === 'open' ? 'Açık ağırlık: model indirilebilir, kendi sunucunda çalıştırılabilir'
@@ -2338,7 +2338,14 @@
         cur.ts = Math.min(cur.ts, relTs(r));
       }
     });
-    const rows = Array.from(byBase.values()).concat(media).sort((a, b) => b.ts - a.ts || (b.score || 0) - (a.score || 0));
+    // Hugging Face: açık laboratuvarların kendi hesaplarındaki çıkışlar (AA'da olmayan ya da tarihsiz olanlar)
+    const keyOf = (n) => String(n).toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const known = new Set(Array.from(byBase.keys()).map(keyOf).concat(media.map((m) => keyOf(m.name))));
+    const hf = (aa && Array.isArray(aa.hf_new) ? aa.hf_new : []).filter((h) => now - h.ts < 90 * 86400 && !known.has(keyOf(h.name)) &&
+      !Array.from(known).some((k) => k.length >= 6 && (keyOf(h.name).startsWith(k) || k.startsWith(keyOf(h.name)))))
+      .map((h) => ({ hf: true, name: h.name.replace(/-/g, ' ').replace(/\s+/g, ' '), org: h.org, ts: h.ts, url: h.url, likes: h.likes, cats: [h.cat],
+        cls: MCLASS_CSS[h.cat] || 'dil', clsAll: new Set([MCLASS_CSS[h.cat] || 'dil']) }));
+    const rows = Array.from(byBase.values()).concat(media, hf).sort((a, b) => b.ts - a.ts || (b.score || 0) - (a.score || 0));
     // Tür süzgeci (sayılarıyla)
     const cb = $('tl-class');
     if (cb) {
@@ -2383,14 +2390,15 @@
       li.className = 'mc-' + r.cls;
       li.appendChild(el('i', 'tl-dot'));
       const a = el('a');
-      a.href = r.media ? r.url : 'https://artificialanalysis.ai/models/' + encodeURIComponent(r.slug || '');
+      a.href = r.media || r.hf ? r.url : 'https://artificialanalysis.ai/models/' + encodeURIComponent(r.slug || '');
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       const nm = el('strong', 'mrow');
       nm.appendChild(el('span', 'mname', r.name));
-      (r.media ? classTags(r.cats) : classTags(['dil'])).concat(originTags(r.org, r.name)).forEach((t) => nm.appendChild(t));
+      (r.media || r.hf ? classTags(r.cats) : classTags(['dil'])).concat(originTags(r.org, r.name, r.hf)).forEach((t) => nm.appendChild(t));
       a.appendChild(nm);
-      a.appendChild(el('span', 'n-meta', r.media ? llmOrg(r) + ' · ' + r.ranks + ' (AA sıralamasına girdiği gün)'
+      a.appendChild(el('span', 'n-meta', r.hf ? llmOrg(r) + ' · Hugging Face\'te yayımlandı · ♥ ' + compact(r.likes)
+        : r.media ? llmOrg(r) + ' · ' + r.ranks + ' (AA sıralamasına girdiği gün)'
         : llmOrg(r) + ' · zekâ ' + NF[1].format(r.score) + (r.levels > 1 ? ' (' + r.levels + ' düşünme seviyesinin en yükseği)' : '') +
           (r.pout != null ? ' · $' + NF[2].format(r.pin || 0) + ' / $' + NF[2].format(r.pout) : '')));
       li.appendChild(a);

@@ -21,7 +21,7 @@ BASE = "https://artificialanalysis.ai/api/v2"
 REFRESH = 12 * 3600
 TOP = 15
 NEW_DAYS = 7
-VERSION = 6   # veri biçimi değişince bir sonraki çalışma beklemeden yeniler
+VERSION = 7   # veri biçimi değişince bir sonraki çalışma beklemeden yeniler
 NEW_MEDIA_DAYS = 30
 # Takip başlamadan önce çıkmış, tarihi bilinen önemli modeller (ilk çalışmada "eski" sayılmasınlar)
 KNOWN = {"magi-2": int(time.mktime((2026, 11, 24, 12, 0, 0, 0, 0, 0)))}
@@ -115,6 +115,76 @@ def check_open(names, prev_map, now):
             continue
         out[b] = {"open": got, "t": now, "v": 2}
     return out
+
+
+# Açık model yayımlayan laboratuvarların Hugging Face hesapları -> AA'daki şirket adı (bayrak ve etiket için)
+HF_LABS = {
+    "Qwen": "Alibaba", "Wan-AI": "Alibaba", "deepseek-ai": "DeepSeek", "zai-org": "Z AI", "moonshotai": "Kimi", "MiniMaxAI": "MiniMax",
+    "tencent": "Tencent", "ByteDance-Seed": "ByteDance Seed", "baidu": "Baidu", "stepfun-ai": "StepFun", "inclusionAI": "InclusionAI",
+    "XiaomiMiMo": "Xiaomi", "sand-ai": "Sand.ai", "jdopensource": "Joy Future Academy", "meta-llama": "Meta", "meta-models": "Meta",
+    "google": "Google", "mistralai": "Mistral", "nvidia": "NVIDIA", "openai": "OpenAI", "black-forest-labs": "Black Forest Labs",
+    "Lightricks": "Lightricks", "LGAI-EXAONE": "LG AI Research", "skt": "SK Telecom", "LiquidAI": "Liquid AI",
+    "thinkingmachines": "Thinking Machines", "reflection": "Reflection", "allenai": "Allen AI", "microsoft": "Microsoft",
+    "ibm-granite": "IBM", "CohereLabs": "Cohere", "SakanaAI": "Sakana AI", "kyutai": "Kyutai", "stabilityai": "Stability AI",
+    "MBZUAI": "Institute of Foundation Models", "LLM360": "Institute of Foundation Models", "Kwai-Kolors": "KlingAI",
+    "ResembleAI": "Resemble AI", "hexgrad": "Hexgrad", "nari-labs": "Nari Labs", "ace-step": "ACE Studio",
+}
+# Hugging Face görev etiketi -> panel kategorisi
+HF_TASK = {"text-generation": "dil", "image-text-to-text": "dil", "text-to-image": "t2i", "image-to-image": "ied",
+           "text-to-video": "t2v", "image-text-to-video": "t2v", "image-to-video": "i2v", "text-to-speech": "tts",
+           "automatic-speech-recognition": "stt", "audio-text-to-text": "s2s", "any-to-any": "s2s", "text-to-audio": "tts"}
+HF_VARIANT = re.compile(r"[-_](fp8|bf16|fp16|int4|int8|gptq|awq|mlx|gguf|nvfp4|mxfp8|mxfp4|diffusers|distilled|base|instruct|"
+                        r"pe|pe-t2i|pe-i2i|preview-int4|turbo|rl|mopd|sft|sante)$", re.I)
+HF_SKIP = re.compile(r"research|draft|eagle|sae|comfy|pup|probe|-exp|vision-exp|test|demo|dory|qwen.*qwen", re.I)
+
+
+def hf_releases(now, days=90):
+    """Açık model laboratuvarlarının son `days` gündeki önemli çıkışları (Hugging Face'teki kendi hesaplarından).
+
+    Kopya ve biçim varyantları (FP8, BF16, GPTQ, Diffusers...) ile araştırma deneyleri (az ilgi gören) elenir;
+    aynı ailenin varyantları tek satıra iner.
+    """
+    out = {}
+    for author, org in HF_LABS.items():
+        try:
+            req = urllib.request.Request("https://huggingface.co/api/models?author=%s&sort=createdAt&direction=-1&limit=40" % author,
+                                         headers={"User-Agent": "finans-paneli/1.0"})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                rows = json.loads(resp.read(3 * 1024 * 1024).decode("utf-8"))
+        except Exception as exc:
+            print("HATA HF", author, repr(exc)[:100], file=sys.stderr)
+            continue
+        for m in rows:
+            created = m.get("createdAt") or ""
+            try:
+                ts = int(time.mktime(time.strptime(created[:10], "%Y-%m-%d")))
+            except ValueError:
+                continue
+            if now - ts > days * 86400:
+                break  # liste yeniden eskiye sıralı
+            cat = HF_TASK.get(m.get("pipeline_tag") or "")
+            repo = (m.get("id") or "").split("/", 1)[-1]
+            if not cat or HF_COPY.search(repo) or HF_SKIP.search(repo):
+                continue
+            if re.search(r"music", repo, re.I):
+                cat = "musv"
+            elif cat == "t2i" and re.search(r"edit|i2i", repo, re.I):
+                cat = "ied"
+            likes, dl = m.get("likes") or 0, m.get("downloads") or 0
+            if likes < 80:
+                continue  # ilgi görmemiş araştırma/deneme deposu
+            fam = repo
+            for _ in range(3):
+                fam = HF_VARIANT.sub("", fam)
+            name = fam.replace("_", " ")
+            key = re.sub(r"[^a-z0-9]+", "", name.lower())
+            cur = out.get(key)
+            if not cur or likes > cur["likes"]:
+                out[key] = {"name": name, "org": org, "cat": cat, "ts": min(ts, cur["ts"]) if cur else ts, "likes": likes,
+                            "url": "https://huggingface.co/" + m.get("id", "")}
+            else:
+                cur["ts"] = min(cur["ts"], ts)
+    return sorted(out.values(), key=lambda r: -r["ts"])
 
 
 def previous():
@@ -247,11 +317,16 @@ def main():
         for m in media_new.values():
             names[base_name(m["name"])] = m.get("org", "")
         hf = check_open(names, prev.get("hf_open"), now)
+        try:
+            hf_new = hf_releases(now)
+        except Exception as exc:
+            hf_new = prev.get("hf_new") or []
+            print("HATA HF çıkışları", repr(exc)[:160], file=sys.stderr)
         out = {"v": VERSION, "updated": now if len(errors) < 1 + len(MEDIA) else prev.get("updated", 0), "status": "ok",
                "cats": cats, "llm_all": llm_all if llm_all is not None else prev.get("llm_all") or [],
                "media_new": sorted(media_new.values(), key=lambda m: -m["ts"]) if full else prev.get("media_new") or [],
                "seen": seen, "full_tracked": bool(full) or bool(prev.get("full_tracked")),
-               "tracked_cats": sorted(tracked | set(full)), "hf_open": hf, "errors": errors}
+               "tracked_cats": sorted(tracked | set(full)), "hf_open": hf, "hf_new": hf_new, "errors": errors}
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(",", ":"))
