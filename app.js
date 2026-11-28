@@ -2007,23 +2007,26 @@
     musv: 'mus', musi: 'mus' };
   const SOUND_CATS = new Set(['t2va', 'i2va', 'musv']);  // ♪: sesli/sözlü sürüm
   // Sesli kategoride ♪ işareti; aynı sınıf birden çok kez yazılmaz
+  // Kısaltmalar: LLM dil modeli, T2V metinden video, I2V görselden video, T2I metinden görsel, I2I görsel düzenleme,
+  // TTS seslendirme, STT konuşmayı yazıya, S2S sesli asistan, Music müzik; ♪ sesli/sözlü sürüm
+  const MABBR = { dil: 'LLM', t2v: 'T2V', t2va: 'T2V', i2v: 'I2V', i2va: 'I2V', t2i: 'T2I', ied: 'I2I', tts: 'TTS', s2s: 'S2S',
+    stt: 'STT', musv: 'Music', musi: 'Music' };
+  const MABBR_TITLE = { LLM: 'Dil modeli', T2V: 'Metinden video', I2V: 'Görselden video', T2I: 'Metinden görsel', I2I: 'Görsel düzenleme',
+    TTS: 'Seslendirme (metinden sese)', STT: 'Konuşmayı yazıya', S2S: 'Sesli asistan (konuşmadan konuşmaya)', Music: 'Müzik' };
   function classTags(cats) {
-    const seen = new Map();
-    cats.forEach((c) => {
-      const k = MCLASS_CSS[c];
-      if (!k) return;
-      seen.set(k, (seen.get(k) || false) || (SOUND_CATS.has(c) && k !== 'aud'));
+    const order = Object.keys(MABBR);
+    const seen = new Map();  // kısaltma -> [css sınıfı, sesli mi]
+    cats.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b)).forEach((c) => {
+      const ab = MABBR[c];
+      if (!ab) return;
+      const cur = seen.get(ab);
+      seen.set(ab, [MCLASS_CSS[c], (cur && cur[1]) || SOUND_CATS.has(c)]);
     });
-    const key = Object.keys(MCLASS_CSS).filter((c) => seen.has(MCLASS_CSS[c]));
-    const out = [];
-    const done = new Set();
-    key.forEach((c) => {
-      const k = MCLASS_CSS[c];
-      if (done.has(k)) return;
-      done.add(k);
-      out.push(el('span', 'mtag mt-' + k, MCLASS[c] + (seen.get(k) ? ' ♪' : '')));
+    return Array.from(seen.entries()).map(([ab, [css, snd]]) => {
+      const t = el('span', 'mtag mt-' + css, ab + (snd ? ' ♪' : ''));
+      t.title = MABBR_TITLE[ab] + (snd ? ' (sesli)' : '');
+      return t;
     });
-    return out;
   }
   // ---------- Model kökeni: geliştiren şirketin ülkesi (bayrak) ve açık/kapalı ağırlık ----------
   // Artificial Analysis'in ücretsiz verisi ikisini de vermiyor: şirket -> ülke tablosu ve model ailesi kuralları elle tutulur.
@@ -2092,6 +2095,14 @@
   const flagOf = (cc) => String.fromCodePoint(...[...cc].map((c) => 0x1F1E6 + c.charCodeAt(0) - 65));
   function originTags(org, name) {
     const out = [];
+    const st = openState(org, name);
+    if (st) {
+      const t = el('span', 'mopen ' + st, st === 'open' ? 'Open' : st === 'partial' ? 'Open preview' : 'Closed');
+      t.title = st === 'open' ? 'Açık ağırlık: model indirilebilir, kendi sunucunda çalıştırılabilir'
+        : st === 'partial' ? partialOf(name)[1]
+        : ((CLOSED_NAMES.find((c) => c[0].test(String(name || ''))) || [])[1] || 'Kapalı: yalnızca şirketin uygulaması ya da API\'si üzerinden');
+      out.push(t);
+    }
     const cc = ORG_COUNTRY[String(org || '').toLowerCase()];
     if (cc) {
       const f = el('span', 'mflag', flagOf(cc));
@@ -2099,20 +2110,12 @@
       f.setAttribute('aria-label', COUNTRY_TR[cc] || cc);
       out.push(f);
     }
-    const st = openState(org, name);
-    if (st) {
-      const t = el('span', 'mopen ' + st, st === 'open' ? 'Açık' : st === 'partial' ? 'Önizleme açık' : 'Kapalı');
-      t.title = st === 'open' ? 'Açık ağırlık: model indirilebilir, kendi sunucunda çalıştırılabilir'
-        : st === 'partial' ? partialOf(name)[1]
-        : ((CLOSED_NAMES.find((c) => c[0].test(String(name || ''))) || [])[1] || 'Kapalı: yalnızca şirketin uygulaması ya da API\'si üzerinden');
-      out.push(t);
-    }
     return out;
   }
   const originText = (org, name) => {
     const cc = ORG_COUNTRY[String(org || '').toLowerCase()];
     const st = openState(org, name);
-    return (cc ? flagOf(cc) + ' ' : '') + (st === 'open' ? ' · açık' : st === 'partial' ? ' · önizleme açık' : st === 'closed' ? ' · kapalı' : '');
+    return (st === 'open' ? '· Open ' : st === 'partial' ? '· Open preview ' : st === 'closed' ? '· Closed ' : '') + (cc ? flagOf(cc) : '');
   };
 
   const mediaNew = () => (aa && Array.isArray(aa.media_new) ? aa.media_new : []);
@@ -2159,7 +2162,8 @@
       row.style.setProperty('--i', i);
       row.appendChild(el('span', 'ai-rank', i + 1));
       const name = el('span', 'ar-name');
-      const nm = el('strong', '', r.name);
+      const nm = el('strong', 'mrow');
+      nm.appendChild(el('span', 'mname', r.name));
       if (r.new) nm.appendChild(el('span', 'tag tag-ok', 'YENİ'));
       if (r.org !== undefined) originTags(r.org, r.name).forEach((t) => nm.appendChild(t));
       name.appendChild(nm);
@@ -2216,7 +2220,8 @@
       fresh.sort((x, y) => y.ts - x.ts).slice(0, 6).forEach((f) => {
         const b = el('button', 'ms-new-item mc-' + (MCLASS_CSS[f.cats[0]] || 'dil'));
         b.type = 'button';
-        const nmf = el('strong', '', f.name);
+        const nmf = el('strong', 'mrow');
+        nmf.appendChild(el('span', 'mname', f.name));
         classTags(f.cats).concat(originTags(f.org, f.name)).forEach((t) => nmf.appendChild(t));
         b.appendChild(nmf);
         b.appendChild(el('small', '', f.sub));
@@ -2311,8 +2316,8 @@
 
   const llmOrg = (r) => r.org || '—';
   const relTs = (r) => (r.release ? Date.parse(r.release + (r.release.length === 10 ? 'T00:00:00Z' : '')) / 1000 : 0);
-  const TL_CLASSES = [['', 'Tümü'], ['dil', 'Dil'], ['vid', 'Video'], ['i2v', 'Görsel→Video'], ['img', 'Görsel'], ['edt', 'Görsel düzenleme'],
-    ['aud', 'Ses'], ['mus', 'Müzik']];
+  const TL_CLASSES = [['', 'Tümü'], ['dil', 'LLM'], ['vid', 'T2V'], ['i2v', 'I2V'], ['img', 'T2I'], ['edt', 'I2I'],
+    ['aud', 'Audio'], ['mus', 'Music']];
   let tlClass = load('fp.tlc', '');
   if (!TL_CLASSES.some((c) => c[0] === tlClass)) tlClass = '';
   const baseName = (n) => String(n).replace(/\s*\((?:[^()]*?(?:max|xhigh|high|medium|low|minimal|reasoning|non-reasoning|default fallback)[^()]*)\)\s*/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -2381,7 +2386,8 @@
       a.href = r.media ? r.url : 'https://artificialanalysis.ai/models/' + encodeURIComponent(r.slug || '');
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      const nm = el('strong', '', r.name);
+      const nm = el('strong', 'mrow');
+      nm.appendChild(el('span', 'mname', r.name));
       (r.media ? classTags(r.cats) : classTags(['dil'])).concat(originTags(r.org, r.name)).forEach((t) => nm.appendChild(t));
       a.appendChild(nm);
       a.appendChild(el('span', 'n-meta', r.media ? llmOrg(r) + ' · ' + r.ranks + ' (AA sıralamasına girdiği gün)'

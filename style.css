@@ -1398,3 +1398,11 @@ input, select, textarea, .search, .cmp-pick select { font-size: 16px; }
 
 .mopen.partial { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); border-style: dashed; }
 .mopen.partial::before { content: "◇ "; font-size: 9px; }
+
+/* Model adı + etiketler: ad üstte (uzunsa), etiketler yan yana tek sıra, bayrak en sağda */
+.mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; }
+.mrow .mname { flex: 1 1 100%; min-width: 0; }
+.mrow .mtag, .mrow .mopen, .mrow .tag { margin-left: 0; }
+.mrow .mflag { margin-left: auto; font-size: 14px; }
+.ms-new-item .mrow .mname { flex-basis: 100%; }
+.mlegend-t b { color: var(--fg); font-weight: 600; }
