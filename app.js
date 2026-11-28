@@ -1867,10 +1867,11 @@
       .map((m) => ({
         id: 'aam-' + m.slug, title: m.name + ' Artificial Analysis video/görsel sıralamasına girdi · ' + mediaRanks(m),
         url: mediaUrl(m), source: 'Artificial Analysis', kind: 'haber', official: false, ts: Math.min(now, m.ts), topic: 'model', n: 1,
+        cls: m.cats.map((c) => c.cat),
         desc: (m.org || '') + ' · insanların kör karşılaştırmasıyla oluşan arena sıralaması',
       }));
     return mediaItems.concat(Array.from(byBase.values()).filter((r) => !titles.some((t) => t.includes(r.base.toLowerCase()))).map((r) => ({
-      id: 'aa-' + r.slug, title: r.base + ' Artificial Analysis sıralamasına girdi · zekâ ' + NF[1].format(r.score),
+      id: 'aa-' + r.slug, title: r.base + ' Artificial Analysis sıralamasına girdi · zekâ ' + NF[1].format(r.score), cls: ['dil'],
       url: 'https://artificialanalysis.ai/models/' + encodeURIComponent(r.slug || ''), source: 'Artificial Analysis',
       kind: 'haber', official: false, ts: Math.min(now, r.ts + 12 * 3600), topic: 'model', n: 1,
       desc: r.org + ' · çıkış ' + new Date(r.ts * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }) +
@@ -1917,6 +1918,7 @@
       if (n.desc) body.appendChild(el('span', 'n-desc', String(n.desc).slice(0, 200)));
       const tags = el('span', 'n-tags');
       tags.appendChild(el('span', n.topic === 'model' || n.topic === 'benchmark' ? 'hot' : '', AI_TOPICS[n.topic] || 'AI'));
+      if (n.cls) classTags(n.cls).forEach((t) => tags.appendChild(t));
       (n.also || []).slice(0, 3).forEach((s) => tags.appendChild(el('span', '', 'ayrıca ' + s)));
       body.appendChild(tags);
       a.appendChild(body);
@@ -1988,6 +1990,27 @@
   if (!MS_TABS.some((t) => t[0] === msTab)) msTab = 'zeka';
   const MEDIA_LABEL = { t2v: 'Video', t2va: 'Video (sesli)', i2v: 'Görselden video', i2va: 'Görselden video (sesli)', t2i: 'Görsel' };
   const MEDIA_URL = { t2v: 'text-to-video', t2va: 'text-to-video', i2v: 'image-to-video', i2va: 'image-to-video', t2i: 'text-to-image' };
+  const MCLASS = { dil: 'Dil', t2v: 'Video', t2va: 'Video', i2v: 'Görselden video', i2va: 'Görselden video', t2i: 'Görsel' };
+  const MCLASS_CSS = { dil: 'dil', t2v: 'vid', t2va: 'vid', i2v: 'i2v', i2va: 'i2v', t2i: 'img' };
+  // Sesli kategoride ♪ işareti; aynı sınıf birden çok kez yazılmaz
+  function classTags(cats) {
+    const seen = new Map();
+    cats.forEach((c) => {
+      const k = MCLASS_CSS[c];
+      if (!k) return;
+      seen.set(k, (seen.get(k) || false) || c === 't2va' || c === 'i2va');
+    });
+    const key = Object.keys(MCLASS_CSS).filter((c) => seen.has(MCLASS_CSS[c]));
+    const out = [];
+    const done = new Set();
+    key.forEach((c) => {
+      const k = MCLASS_CSS[c];
+      if (done.has(k)) return;
+      done.add(k);
+      out.push(el('span', 'mtag mt-' + k, MCLASS[c] + (seen.get(k) ? ' ♪' : '')));
+    });
+    return out;
+  }
   const mediaNew = () => (aa && Array.isArray(aa.media_new) ? aa.media_new : []);
   const mediaRanks = (m) => m.cats.slice().sort((x, y) => x.rank - y.rank).map((c) => MEDIA_LABEL[c.cat] + ' ' + c.rank + '.').join(' · ');
   const mediaUrl = (m) => {
@@ -2073,22 +2096,24 @@
     const now7 = Date.now() / 1000 - 7 * 86400;
     mediaNew().filter((m) => m.ts > now7).forEach((m) => {
       const best = m.cats.slice().sort((x, y) => x.rank - y.rank)[0];
-      fresh.push({ ts: m.ts, name: m.name, sub: MEDIA_LABEL[best.cat] + ' ' + best.rank + '.', tab: best.cat });
+      fresh.push({ ts: m.ts, name: m.name, sub: MEDIA_LABEL[best.cat] + ' ' + best.rank + '.', tab: best.cat, cats: m.cats.map((c) => c.cat) });
     });
     const seenBase = new Set();
     llm.filter((r) => relTs(r) > now7).sort((x, y) => y.score - x.score).forEach((r) => {
       const base = String(r.name).replace(/\s*\(.*?\)\s*/g, ' ').trim();
       if (seenBase.has(base)) return;
       seenBase.add(base);
-      fresh.push({ ts: relTs(r), name: base, sub: 'zekâ ' + NF[1].format(r.score), tab: 'zeka' });
+      fresh.push({ ts: relTs(r), name: base, sub: 'zekâ ' + NF[1].format(r.score), tab: 'zeka', cats: ['dil'] });
     });
     if (fresh.length) {
       const strip = el('div', 'ms-new');
       strip.appendChild(el('span', 'label', 'Son 7 günde giren'));
       fresh.sort((x, y) => y.ts - x.ts).slice(0, 6).forEach((f) => {
-        const b = el('button', 'ms-new-item');
+        const b = el('button', 'ms-new-item mc-' + (MCLASS_CSS[f.cats[0]] || 'dil'));
         b.type = 'button';
-        b.appendChild(el('strong', '', f.name));
+        const nmf = el('strong', '', f.name);
+        classTags(f.cats).forEach((t) => nmf.appendChild(t));
+        b.appendChild(nmf);
         b.appendChild(el('small', '', f.sub));
         b.addEventListener('click', () => { msTab = f.tab; save('fp.ms', f.tab); renderRanking(); });
         strip.appendChild(b);
@@ -2139,6 +2164,7 @@
         'Yalnız en az 500 karşılaştırmaya girmiş güncel modeller alınır; yeni bir model birkaç gün sonra görünür. "YENİ": son 7 günde listeye girdi.';
     }
     drawRows(box, rows, digits);
+    box.className = 'ar-list mc-' + (MCLASS_CSS[id] || (id === 'kod' ? 'kod' : 'dil'));
     $('ms-note').textContent = note;
     $('ms-date').textContent = id === 'kod' ? 'LMArena' + (wd.date ? ' · ' + new Date(wd.date + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }) : '')
       : 'Artificial Analysis' + (aa && aa.updated ? ' · ' + ago(aa.updated) : '');
@@ -2173,7 +2199,8 @@
   const relTs = (r) => (r.release ? Date.parse(r.release + (r.release.length === 10 ? 'T00:00:00Z' : '')) / 1000 : 0);
   function renderTimeline() {
     const now = Date.now() / 1000;
-    const media = mediaNew().map((m) => ({ media: true, name: m.name, org: m.org, slug: m.slug, ts: m.ts, ranks: mediaRanks(m), url: mediaUrl(m) }));
+    const media = mediaNew().map((m) => ({ media: true, name: m.name, org: m.org, slug: m.slug, ts: m.ts, ranks: mediaRanks(m), url: mediaUrl(m),
+      cats: m.cats.map((c) => c.cat) }));
     const rows = aaLLM().filter((r) => relTs(r) && now - relTs(r) < 90 * 86400).map((r) => Object.assign({ ts: relTs(r) }, r))
       .concat(media).sort((a, b) => b.ts - a.ts || (b.score || 0) - (a.score || 0));
     const orgs = {};
@@ -2197,13 +2224,14 @@
       li.style.setProperty('--i', Math.min(i, 14));
       li.appendChild(el('time', '', day === lastDay ? '' : day));
       lastDay = day;
+      li.className = 'mc-' + (r.media ? (MCLASS_CSS[r.cats.slice().sort()[0]] || 'vid') : 'dil');
       li.appendChild(el('i', 'tl-dot'));
       const a = el('a');
       a.href = r.media ? r.url : 'https://artificialanalysis.ai/models/' + encodeURIComponent(r.slug || '');
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       const nm = el('strong', '', r.name);
-      if (r.media) nm.appendChild(el('span', 'tag tag-ok', 'VİDEO/GÖRSEL'));
+      (r.media ? classTags(r.cats) : classTags(['dil'])).forEach((t) => nm.appendChild(t));
       a.appendChild(nm);
       a.appendChild(el('span', 'n-meta', r.media ? llmOrg(r) + ' · ' + r.ranks + ' (AA sıralamasına girdiği gün)'
         : llmOrg(r) + ' · zekâ ' + NF[1].format(r.score) + (r.pout != null ? ' · $' + NF[2].format(r.pin || 0) + ' / $' + NF[2].format(r.pout) : '')));

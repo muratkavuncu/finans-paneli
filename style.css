@@ -1327,3 +1327,34 @@ input, select, textarea, .search, .cmp-pick select { font-size: 16px; }
 .karne-row strong.pos { color: var(--up); }
 .karne-row.base { color: var(--muted); border-top: 1px solid var(--line); padding-top: 4px; }
 .karne .hint { margin: 8px 0 0; font-size: 12px; }
+
+/* Model sınıfı etiketleri: her sınıf kendi renginde (dil mavi, video mor, görselden video turuncu, görsel camgöbeği) */
+.mtag { --m: var(--c2); display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+  letter-spacing: .01em; line-height: 1.6; vertical-align: 1px; white-space: nowrap;
+  color: var(--m); background: color-mix(in srgb, var(--m) 16%, transparent); border: 1px solid color-mix(in srgb, var(--m) 45%, transparent); }
+.mt-dil { --m: var(--c2); }
+.mt-vid { --m: var(--c4); }
+.mt-i2v { --m: var(--c5); }
+.mt-img { --m: var(--c3); }
+.mlegend { display: flex; flex-wrap: wrap; gap: 4px 0; align-items: center; margin: -2px 0 10px -6px; }
+.mlegend .hint { margin-left: 8px; font-size: 11.5px; }
+.n-tags .mtag { margin-left: 0; }
+/* Şerit: kart kenarı ve zemini sınıf renginde */
+.ms-new-item.mc-dil { --m: var(--c2); }
+.ms-new-item.mc-vid { --m: var(--c4); }
+.ms-new-item.mc-i2v { --m: var(--c5); }
+.ms-new-item.mc-img { --m: var(--c3); }
+.ms-new-item[class*="mc-"] { background: color-mix(in srgb, var(--m) 12%, var(--surface-2)); border-color: color-mix(in srgb, var(--m) 50%, var(--line)); }
+.ms-new-item .mtag { margin-left: 5px; font-size: 9.5px; padding: 0 5px; }
+/* Sıralama: nokta ve güven aralığı sınıf renginde */
+.ar-list.mc-dil { --m: var(--c2); }
+.ar-list.mc-vid { --m: var(--c4); }
+.ar-list.mc-i2v { --m: var(--c5); }
+.ar-list.mc-img { --m: var(--c3); }
+.ar-list.mc-kod { --m: var(--c1); }
+.ar-list[class*="mc-"] .ar-dot { background: var(--m); }
+.ar-list[class*="mc-"] .ar-ci { background: color-mix(in srgb, var(--m) 30%, transparent); }
+.tl li.mc-dil .tl-dot { background: var(--c2); }
+.tl li.mc-vid .tl-dot { background: var(--c4); }
+.tl li.mc-i2v .tl-dot { background: var(--c5); }
+.tl li.mc-img .tl-dot { background: var(--c3); }
