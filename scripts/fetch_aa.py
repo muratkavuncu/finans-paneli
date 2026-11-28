@@ -19,18 +19,26 @@ BASE = "https://artificialanalysis.ai/api/v2"
 REFRESH = 12 * 3600
 TOP = 15
 NEW_DAYS = 7
-VERSION = 3   # veri biçimi değişince bir sonraki çalışma beklemeden yeniler
+VERSION = 4   # veri biçimi değişince bir sonraki çalışma beklemeden yeniler
 NEW_MEDIA_DAYS = 30
 # Takip başlamadan önce çıkmış, tarihi bilinen önemli modeller (ilk çalışmada "eski" sayılmasınlar)
 KNOWN = {"magi-2": int(time.mktime((2026, 11, 24, 12, 0, 0, 0, 0, 0)))}
-# (kimlik, uç nokta) — medya arenaları
+# (kimlik, uç nokta) — medya ve ses sıralamaları
 MEDIA = [
     ("t2v", "/media/text-to-video/models/free"),
     ("t2va", "/media/text-to-video-audio/models/free"),
     ("i2v", "/media/image-to-video/models/free"),
     ("i2va", "/media/image-to-video-audio/models/free"),
     ("t2i", "/media/text-to-image/models/free"),
+    ("ied", "/media/image-editing/models/free"),
+    ("tts", "/media/text-to-speech/models/free"),
+    ("s2s", "/media/speech-to-speech/models/free"),
+    ("stt", "/media/speech-to-text/models/free"),
+    ("musv", "/media/music/with-vocals/models/free"),
+    ("musi", "/media/music/instrumental/models/free"),
 ]
+# Arena dışı ölçüler: (alan, büyük olan mı iyi). stt: kelime hata oranı (düşük iyi), s2s: Big Bench Audio puanı
+METRIC = {"stt": ("aa_wer_index", False), "s2s": ("bba_score", True)}
 
 
 def get(path):
@@ -86,11 +94,18 @@ def llms():
     return out
 
 
-def media(path):
+def media(path, cid=""):
     rows = get(path).get("data") or []
-    out = [{"slug": m.get("slug"), "name": m.get("name"), "org": creator(m), "elo": round(m.get("elo") or 0),
-            "ci": round(m["ci_95"]) if m.get("ci_95") is not None else None} for m in rows if m.get("elo")]
-    out.sort(key=lambda r: -r["elo"])
+    field, higher = METRIC.get(cid, ("elo", True))
+    out = []
+    for m in rows:
+        v = m.get(field)
+        if not isinstance(v, (int, float)):
+            continue
+        out.append({"slug": m.get("slug") or (m.get("name") or "").lower().replace(" ", "-"), "name": m.get("name"), "org": creator(m),
+                    "elo": round(v) if field == "elo" else round(v, 2),
+                    "ci": round(m["ci_95"]) if m.get("ci_95") is not None else None})
+    out.sort(key=lambda r: -r["elo"] if higher else r["elo"])
     return out
 
 
@@ -106,6 +121,8 @@ def main():
         seen = dict(prev.get("seen") or {})
         baseline = not seen  # ilk çalışmada listedekiler "yeni" sayılmaz
         full_baseline = not prev.get("full_tracked")  # tam medya listesi ilk kez taranıyorsa o da taban sayılır
+        # Sonradan eklenen kategori: ilk taraması taban sayılır (içindeki eski modeller "yeni" görünmesin)
+        tracked = set(prev.get("tracked_cats") or (["t2v", "t2va", "i2v", "i2va", "t2i"] if prev.get("full_tracked") else []))
         cats, errors = {}, []
         llm_all = None
         try:
@@ -119,7 +136,7 @@ def main():
         full = {}  # medya kategorilerinin tam listesi: yeni model ilk 15'e girmese de yakalanır
         for cid, path in MEDIA:
             try:
-                full[cid] = media(path)
+                full[cid] = media(path, cid)
                 cats[cid] = full[cid][:TOP]
             except Exception as exc:
                 errors.append(cid)
@@ -128,7 +145,7 @@ def main():
         for cid in [c for c in ["llm"] + [m[0] for m in MEDIA] if c not in cats and c in old]:
             cats[cid] = old[cid]  # çekilemeyen kategori önceki haliyle kalır
         for cid, rows in list(cats.items()) + [(c, r) for c, r in full.items()]:
-            first = baseline or (full_baseline and cid in full)
+            first = baseline or (full_baseline and cid in full) or (cid != "llm" and cid not in tracked)
             for r in rows:
                 slug = r.get("slug") or r.get("name") or ""
                 k = cid + ":" + slug
@@ -155,7 +172,8 @@ def main():
         out = {"v": VERSION, "updated": now if len(errors) < 1 + len(MEDIA) else prev.get("updated", 0), "status": "ok",
                "cats": cats, "llm_all": llm_all if llm_all is not None else prev.get("llm_all") or [],
                "media_new": sorted(media_new.values(), key=lambda m: -m["ts"]) if full else prev.get("media_new") or [],
-               "seen": seen, "full_tracked": bool(full) or bool(prev.get("full_tracked")), "errors": errors}
+               "seen": seen, "full_tracked": bool(full) or bool(prev.get("full_tracked")),
+               "tracked_cats": sorted(tracked | set(full)), "errors": errors}
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(",", ":"))

@@ -1989,20 +1989,30 @@
   const MS_TABS = [
     ['zeka', 'Zekâ'], ['kod', 'Kodlama'], ['hiz', 'Hız'], ['ucuz', 'Fiyat / zekâ'],
     ['t2va', 'Video (sesli)'], ['t2v', 'Video'], ['i2va', 'Görselden video (sesli)'], ['i2v', 'Görselden video'], ['t2i', 'Görsel'],
+    ['ied', 'Görsel düzenleme'], ['tts', 'Seslendirme'], ['s2s', 'Sesli asistan'], ['stt', 'Konuşmayı yazıya'],
+    ['musv', 'Müzik (sözlü)'], ['musi', 'Müzik (enstrümantal)'],
   ];
   let aa = null, msTab = load('fp.ms', 'zeka');
   if (!MS_TABS.some((t) => t[0] === msTab)) msTab = 'zeka';
-  const MEDIA_LABEL = { t2v: 'Video', t2va: 'Video (sesli)', i2v: 'Görselden video', i2va: 'Görselden video (sesli)', t2i: 'Görsel' };
-  const MEDIA_URL = { t2v: 'text-to-video', t2va: 'text-to-video', i2v: 'image-to-video', i2va: 'image-to-video', t2i: 'text-to-image' };
-  const MCLASS = { dil: 'Dil', t2v: 'Video', t2va: 'Video', i2v: 'Görselden video', i2va: 'Görselden video', t2i: 'Görsel' };
-  const MCLASS_CSS = { dil: 'dil', t2v: 'vid', t2va: 'vid', i2v: 'i2v', i2va: 'i2v', t2i: 'img' };
+  const MEDIA_LABEL = { t2v: 'Video', t2va: 'Video (sesli)', i2v: 'Görselden video', i2va: 'Görselden video (sesli)', t2i: 'Görsel',
+    ied: 'Görsel düzenleme', tts: 'Seslendirme', s2s: 'Sesli asistan', stt: 'Konuşmayı yazıya', musv: 'Müzik (sözlü)', musi: 'Müzik (enstrümantal)' };
+  // AA'daki sayfa adresleri (kategori -> yol)
+  const MEDIA_PAGE = { t2v: 'video/leaderboard/text-to-video', t2va: 'video/leaderboard/text-to-video', i2v: 'video/leaderboard/image-to-video',
+    i2va: 'video/leaderboard/image-to-video', t2i: 'text-to-image/leaderboard/text-to-image', ied: 'text-to-image',
+    tts: 'text-to-speech/leaderboard/provider-voice', s2s: 'speech-to-speech', stt: 'speech-to-text/non-streaming',
+    musv: 'music/leaderboard/vocals', musi: 'music/leaderboard/vocals' };
+  const MCLASS = { dil: 'Dil', t2v: 'Video', t2va: 'Video', i2v: 'Görselden video', i2va: 'Görselden video', t2i: 'Görsel',
+    ied: 'Görsel düzenleme', tts: 'Ses', s2s: 'Ses', stt: 'Ses', musv: 'Müzik', musi: 'Müzik' };
+  const MCLASS_CSS = { dil: 'dil', t2v: 'vid', t2va: 'vid', i2v: 'i2v', i2va: 'i2v', t2i: 'img', ied: 'edt', tts: 'aud', s2s: 'aud', stt: 'aud',
+    musv: 'mus', musi: 'mus' };
+  const SOUND_CATS = new Set(['t2va', 'i2va', 'musv']);  // ♪: sesli/sözlü sürüm
   // Sesli kategoride ♪ işareti; aynı sınıf birden çok kez yazılmaz
   function classTags(cats) {
     const seen = new Map();
     cats.forEach((c) => {
       const k = MCLASS_CSS[c];
       if (!k) return;
-      seen.set(k, (seen.get(k) || false) || c === 't2va' || c === 'i2va');
+      seen.set(k, (seen.get(k) || false) || (SOUND_CATS.has(c) && k !== 'aud'));
     });
     const key = Object.keys(MCLASS_CSS).filter((c) => seen.has(MCLASS_CSS[c]));
     const out = [];
@@ -2034,15 +2044,27 @@
     'sakana ai': 'JP', 'institute of foundation models': 'AE', 'mbzuai': 'AE', 'tii': 'AE', 'g42': 'AE',
     'black forest labs': 'DE', 'pruna ai': 'DE', 'multiverse computing': 'ES', 'canva': 'AU', 'stability ai': 'GB',
     'ai21 labs': 'IL', 'sarvam ai': 'IN',
+    'cartesia': 'US', 'hume ai': 'US', 'hume': 'US', 'deepgram': 'US', 'assemblyai': 'US', 'sesame': 'US', 'udio': 'US',
+    'inworld': 'US', 'inworld ai': 'US', 'rime': 'US', 'rime ai': 'US', 'resemble ai': 'US', 'play.ht': 'US', 'playht': 'US',
+    'murf ai': 'US', 'lmnt': 'US', 'speechmatics': 'GB', 'gladia': 'FR', 'kyutai': 'FR', 'fish audio': 'US', 'hexgrad': 'US',
+    'resemble': 'US', 'canopy labs': 'US', 'nari labs': 'KR', 'zyphra': 'US', 'soniox': 'US', 'rev': 'US', 'riffusion': 'US',
+    'stability': 'GB', 'producer ai': 'US', 'mureka': 'CN', 'tencent hunyuan': 'CN', 'step-audio': 'CN', 'boson ai': 'CA',
+    'ideogram ai': 'CA', 'reve': 'US', 'recraft ai': 'US', 'bria': 'IL', 'bria ai': 'IL', 'krea': 'US', 'leonardo ai': 'AU',
   };
   // Açık ağırlık (indirilebilir) aileleri; önce açık kurallarına bakılır, sonra kapalı
   const OPEN_RULES = [/\bgpt-oss/i, /\bgemma\b/i, /\bllama\b/i, /\bopen\b/i, /\bdeepseek\b/i, /\bglm-/i, /\bkimi k\d/i, /\bminimax-m/i,
     /\bling[- ]/i, /\bring[- ]/i, /\bmimo-/i, /\bnemotron\b/i, /\blfm\d/i, /\bk2 horizon\b/i, /\bolmo\b/i, /\bdevstral\b/i,
     /\bmistral small\b/i, /\bnanbeige/i, /\bexaone\b/i, /\bqwen[\d.]*\s?\d+(\.\d+)?b\b/i, /\bqwen[\d.]*-?(coder|vl)\b/i,
     /\bhy\d/i, /\bhunyuan/i, /\bernie 5\.5 flash preview\b/i, /\bwan[- ]?\d/i, /\bflux\.?\d? ?\[?(dev|schnell)/i, /\bltx/i,
-    /\bphi-?\d/i, /\bgranite\b/i];
+    /\bphi-?\d/i, /\bgranite\b/i,
+    // ses ve müzik: açık ağırlıklı aileler
+    /\bwhisper\b/i, /\bparakeet\b/i, /\bcanary\b/i, /\bvoxtral\b/i, /\bkokoro\b/i, /\bchatterbox\b/i, /\bcsm\b/i, /\borpheus\b/i,
+    /\bdia\b/i, /\bf5-tts\b/i, /\bxtts\b/i, /\bmoshi\b/i, /\bhiggs\b/i, /\bace-step\b/i, /\byue\b/i, /\bmusicgen\b/i,
+    /\bstable audio open\b/i, /\bqwen[\d.]*-?(omni|image|tts)\b/i, /\bflux\.?\d? ?(kontext )?\[?dev/i];
   const CLOSED_ORGS = new Set(['openai', 'anthropic', 'google', 'spacexai', 'xai', 'meta', 'bytedance seed', 'klingai', 'heygen',
-    'pika art', 'microsoft ai', 'runway', 'luma ai', 'midjourney', 'upstage', 'utopai studios', 'creatify', 'canva']);
+    'pika art', 'microsoft ai', 'runway', 'luma ai', 'midjourney', 'upstage', 'utopai studios', 'creatify', 'canva',
+    'elevenlabs', 'cartesia', 'hume ai', 'hume', 'deepgram', 'assemblyai', 'speechmatics', 'suno', 'udio', 'inworld', 'inworld ai',
+    'rime', 'rime ai', 'murf ai', 'lmnt', 'soniox', 'ideogram', 'ideogram ai', 'recraft', 'recraft ai', 'reve']);
   const CLOSED_RULES = [/\bqwen[\d.]*[ -]?(max|flash|plus|turbo)\b/i, /\bmistral (medium|large)\b/i, /\bhailuo\b/i, /\bernie\b/i];
   function openState(org, name) {
     const o = String(org || '').toLowerCase(), n = String(name || '');
@@ -2078,7 +2100,7 @@
   const mediaRanks = (m) => m.cats.slice().sort((x, y) => x.rank - y.rank).map((c) => MEDIA_LABEL[c.cat] + ' ' + c.rank + '.').join(' · ');
   const mediaUrl = (m) => {
     const best = m.cats.slice().sort((x, y) => x.rank - y.rank)[0];
-    return 'https://artificialanalysis.ai/' + (best.cat === 't2i' ? 'text-to-image' : 'video') + '/leaderboard/' + MEDIA_URL[best.cat];
+    return 'https://artificialanalysis.ai/' + (MEDIA_PAGE[best.cat] || '');
   };
   const aaLLM = () => (aa && Array.isArray(aa.llm_all) && aa.llm_all.length ? aa.llm_all : (aa && aa.cats && aa.cats.llm) || []);
   const webdev = () => (aiData && Array.isArray(aiData.arena) ? aiData.arena.find((x) => x.id === 'webdev') : null);
@@ -2223,9 +2245,18 @@
       note = 'Fiyat / zekâ: zekâ endeksi lider modelin en az %75\'i olan modeller, 1 milyon token başına karma fiyata göre en ucuzdan (3 birim giriş + 1 birim çıkış). En güçlü modele yakın işi en ucuza yapanlar üstte.';
     } else {
       rows = aa.cats[id].map((r) => ({ org: r.org, name: r.name, v: r.elo, lo: r.elo - (r.ci || 0), hi: r.elo + (r.ci || 0), new: r.new,
+        label: id === 'stt' ? '%' + NF[1].format(r.elo) : id === 's2s' ? NF[1].format(r.elo) : null,
         sub: (r.org || '') + (r.ci != null ? ' · ±' + r.ci : '') }));
-      note = 'Puan: insanların iki modelin çıktısını kör karşılaştırıp oyladığı Artificial Analysis arenasından hesaplanan Elo; ± güven aralığı, aralıklar örtüşüyorsa fark kesin değil. ' +
-        'Yalnız en az 500 karşılaştırmaya girmiş güncel modeller alınır; yeni bir model birkaç gün sonra görünür. "YENİ": son 7 günde listeye girdi.';
+      if (id === 'stt') {
+        digits = 1;
+        note = 'Konuşmayı yazıya: Artificial Analysis\'in kelime hata oranı endeksi (WER); düşük olan daha doğru yazıya döker, en iyisi üstte. "YENİ": son 7 günde listeye girdi.';
+      } else if (id === 's2s') {
+        digits = 1;
+        note = 'Sesli asistan (konuşmadan konuşmaya): Big Bench Audio puanı; modelin sesli soruları ne kadar doğru yanıtladığı (0-100), yüksek iyi. "YENİ": son 7 günde listeye girdi.';
+      } else {
+        note = 'Puan: insanların iki modelin çıktısını kör karşılaştırıp oyladığı Artificial Analysis arenasından hesaplanan Elo; ± güven aralığı, aralıklar örtüşüyorsa fark kesin değil. ' +
+          'Yalnız en az 500 karşılaştırmaya girmiş güncel modeller alınır; yeni bir model birkaç gün sonra görünür. "YENİ": son 7 günde listeye girdi.';
+      }
     }
     drawRows(box, rows, digits);
     box.className = 'ar-list mc-' + (MCLASS_CSS[id] || (id === 'kod' ? 'kod' : 'dil'));
@@ -2261,7 +2292,8 @@
 
   const llmOrg = (r) => r.org || '—';
   const relTs = (r) => (r.release ? Date.parse(r.release + (r.release.length === 10 ? 'T00:00:00Z' : '')) / 1000 : 0);
-  const TL_CLASSES = [['', 'Tümü'], ['dil', 'Dil'], ['vid', 'Video'], ['i2v', 'Görselden video'], ['img', 'Görsel']];
+  const TL_CLASSES = [['', 'Tümü'], ['dil', 'Dil'], ['vid', 'Video'], ['i2v', 'Görselden video'], ['img', 'Görsel'], ['edt', 'Görsel düzenleme'],
+    ['aud', 'Ses'], ['mus', 'Müzik']];
   let tlClass = load('fp.tlc', '');
   if (!TL_CLASSES.some((c) => c[0] === tlClass)) tlClass = '';
   const baseName = (n) => String(n).replace(/\s*\((?:[^()]*?(?:max|xhigh|high|medium|low|minimal|reasoning|non-reasoning|default fallback)[^()]*)\)\s*/gi, ' ').replace(/\s+/g, ' ').trim();

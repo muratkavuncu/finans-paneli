@@ -1376,3 +1376,22 @@ input, select, textarea, .search, .cmp-pick select { font-size: 16px; }
 .tl-class button[class*="mc-"][aria-selected="true"] { background: var(--m); border-color: var(--m); color: #fff; }
 .ms-new-item .mflag { font-size: 11px; margin-left: 4px; }
 .ms-new-item .mopen { font-size: 9px; padding: 0 4px; }
+
+/* Yeni model sınıfları: görsel düzenleme (zeytin yeşili), ses (pembe), müzik (yeşil) */
+:root { --c7: #ff6fb1; --c8: #7cc84a; --c9: #c9a227; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --c7: #e0408a; --c8: #4f9e22; --c9: #9c7a0f; } }
+.mt-edt { --m: var(--c9); }
+.mt-aud { --m: var(--c7); }
+.mt-mus { --m: var(--c8); }
+.ms-new-item.mc-edt { --m: var(--c9); }
+.ms-new-item.mc-aud { --m: var(--c7); }
+.ms-new-item.mc-mus { --m: var(--c8); }
+.ar-list.mc-edt { --m: var(--c9); }
+.ar-list.mc-aud { --m: var(--c7); }
+.ar-list.mc-mus { --m: var(--c8); }
+.tl li.mc-edt .tl-dot { background: var(--c9); }
+.tl li.mc-aud .tl-dot { background: var(--c7); }
+.tl li.mc-mus .tl-dot { background: var(--c8); }
+.tl-class button.mc-edt { --m: var(--c9); }
+.tl-class button.mc-aud { --m: var(--c7); }
+.tl-class button.mc-mus { --m: var(--c8); }
