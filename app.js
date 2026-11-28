@@ -1863,13 +1863,19 @@
       const cur = byBase.get(base);
       if (!cur || r.score > cur.score) byBase.set(base, Object.assign({}, r, { base, ts }));
     });
-    return Array.from(byBase.values()).filter((r) => !titles.some((t) => t.includes(r.base.toLowerCase()))).map((r) => ({
+    const mediaItems = mediaNew().filter((m) => now - m.ts < 7 * 86400 && !titles.some((t) => t.includes(String(m.name).toLowerCase())))
+      .map((m) => ({
+        id: 'aam-' + m.slug, title: m.name + ' Artificial Analysis video/görsel sıralamasına girdi · ' + mediaRanks(m),
+        url: mediaUrl(m), source: 'Artificial Analysis', kind: 'haber', official: false, ts: Math.min(now, m.ts), topic: 'model', n: 1,
+        desc: (m.org || '') + ' · insanların kör karşılaştırmasıyla oluşan arena sıralaması',
+      }));
+    return mediaItems.concat(Array.from(byBase.values()).filter((r) => !titles.some((t) => t.includes(r.base.toLowerCase()))).map((r) => ({
       id: 'aa-' + r.slug, title: r.base + ' Artificial Analysis sıralamasına girdi · zekâ ' + NF[1].format(r.score),
       url: 'https://artificialanalysis.ai/models/' + encodeURIComponent(r.slug || ''), source: 'Artificial Analysis',
       kind: 'haber', official: false, ts: Math.min(now, r.ts + 12 * 3600), topic: 'model', n: 1,
       desc: r.org + ' · çıkış ' + new Date(r.ts * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }) +
         (r.pout != null ? ' · 1M token $' + NF[2].format(r.pin || 0) + ' / $' + NF[2].format(r.pout) : ''),
-    }));
+    })));
   }
   const aiAll = () => {
     const base = news && Array.isArray(news.ai) ? news.ai : [];
@@ -1980,6 +1986,14 @@
   ];
   let aa = null, msTab = load('fp.ms', 'zeka');
   if (!MS_TABS.some((t) => t[0] === msTab)) msTab = 'zeka';
+  const MEDIA_LABEL = { t2v: 'Video', t2va: 'Video (sesli)', i2v: 'Görselden video', i2va: 'Görselden video (sesli)', t2i: 'Görsel' };
+  const MEDIA_URL = { t2v: 'text-to-video', t2va: 'text-to-video', i2v: 'image-to-video', i2va: 'image-to-video', t2i: 'text-to-image' };
+  const mediaNew = () => (aa && Array.isArray(aa.media_new) ? aa.media_new : []);
+  const mediaRanks = (m) => m.cats.slice().sort((x, y) => x.rank - y.rank).map((c) => MEDIA_LABEL[c.cat] + ' ' + c.rank + '.').join(' · ');
+  const mediaUrl = (m) => {
+    const best = m.cats.slice().sort((x, y) => x.rank - y.rank)[0];
+    return 'https://artificialanalysis.ai/' + (best.cat === 't2i' ? 'text-to-image' : 'video') + '/leaderboard/' + MEDIA_URL[best.cat];
+  };
   const aaLLM = () => (aa && Array.isArray(aa.llm_all) && aa.llm_all.length ? aa.llm_all : (aa && aa.cats && aa.cats.llm) || []);
   const webdev = () => (aiData && Array.isArray(aiData.arena) ? aiData.arena.find((x) => x.id === 'webdev') : null);
   const usd2 = (v) => (v == null ? '—' : v === 0 ? 'ücretsiz' : '$' + NF[2].format(v));
@@ -2055,6 +2069,32 @@
     heroCard(hero, 'Zekâda 1.', top, top ? NF[1].format(top.score) : '—', top ? top.org + ' · zekâ endeksi' : '');
     heroCard(hero, 'Kodlamada 1.', wtop, wtop ? NF[0].format(wtop.rating) : '—', wtop ? (wtop.org || '') + ' · WebDev puanı' : '');
 
+    const fresh = [];
+    const now7 = Date.now() / 1000 - 7 * 86400;
+    mediaNew().filter((m) => m.ts > now7).forEach((m) => {
+      const best = m.cats.slice().sort((x, y) => x.rank - y.rank)[0];
+      fresh.push({ ts: m.ts, name: m.name, sub: MEDIA_LABEL[best.cat] + ' ' + best.rank + '.', tab: best.cat });
+    });
+    const seenBase = new Set();
+    llm.filter((r) => relTs(r) > now7).sort((x, y) => y.score - x.score).forEach((r) => {
+      const base = String(r.name).replace(/\s*\(.*?\)\s*/g, ' ').trim();
+      if (seenBase.has(base)) return;
+      seenBase.add(base);
+      fresh.push({ ts: relTs(r), name: base, sub: 'zekâ ' + NF[1].format(r.score), tab: 'zeka' });
+    });
+    if (fresh.length) {
+      const strip = el('div', 'ms-new');
+      strip.appendChild(el('span', 'label', 'Son 7 günde giren'));
+      fresh.sort((x, y) => y.ts - x.ts).slice(0, 6).forEach((f) => {
+        const b = el('button', 'ms-new-item');
+        b.type = 'button';
+        b.appendChild(el('strong', '', f.name));
+        b.appendChild(el('small', '', f.sub));
+        b.addEventListener('click', () => { msTab = f.tab; save('fp.ms', f.tab); renderRanking(); });
+        strip.appendChild(b);
+      });
+      hero.appendChild(strip);
+    }
     const avail = MS_TABS.filter((t) => {
       if (t[0] === 'kod') return !!wd;
       if (['zeka', 'hiz', 'ucuz'].includes(t[0])) return llm.length > 0;
@@ -2133,7 +2173,9 @@
   const relTs = (r) => (r.release ? Date.parse(r.release + (r.release.length === 10 ? 'T00:00:00Z' : '')) / 1000 : 0);
   function renderTimeline() {
     const now = Date.now() / 1000;
-    const rows = aaLLM().filter((r) => relTs(r) && now - relTs(r) < 90 * 86400).sort((a, b) => relTs(b) - relTs(a) || b.score - a.score);
+    const media = mediaNew().map((m) => ({ media: true, name: m.name, org: m.org, slug: m.slug, ts: m.ts, ranks: mediaRanks(m), url: mediaUrl(m) }));
+    const rows = aaLLM().filter((r) => relTs(r) && now - relTs(r) < 90 * 86400).map((r) => Object.assign({ ts: relTs(r) }, r))
+      .concat(media).sort((a, b) => b.ts - a.ts || (b.score || 0) - (a.score || 0));
     const orgs = {};
     rows.forEach((r) => { orgs[llmOrg(r)] = (orgs[llmOrg(r)] || 0) + 1; });
     const top = Object.entries(orgs).sort((a, b) => b[1] - a[1]).slice(0, 8);
@@ -2150,19 +2192,21 @@
     if (!shown.length) list.appendChild(el('li', 'empty', aa ? 'Son 90 günde kayıtlı model yok.' : 'Yükleniyor…'));
     let lastDay = '';
     shown.slice(0, tlShown).forEach((r, i) => {
-      const day = new Date(relTs(r) * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+      const day = new Date(r.ts * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
       const li = el('li');
       li.style.setProperty('--i', Math.min(i, 14));
       li.appendChild(el('time', '', day === lastDay ? '' : day));
       lastDay = day;
       li.appendChild(el('i', 'tl-dot'));
       const a = el('a');
-      a.href = 'https://artificialanalysis.ai/models/' + encodeURIComponent(r.slug || '');
+      a.href = r.media ? r.url : 'https://artificialanalysis.ai/models/' + encodeURIComponent(r.slug || '');
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      a.appendChild(el('strong', '', r.name));
-      a.appendChild(el('span', 'n-meta', llmOrg(r) + ' · zekâ ' + NF[1].format(r.score) +
-        (r.pout != null ? ' · $' + NF[2].format(r.pin || 0) + ' / $' + NF[2].format(r.pout) : '')));
+      const nm = el('strong', '', r.name);
+      if (r.media) nm.appendChild(el('span', 'tag tag-ok', 'VİDEO/GÖRSEL'));
+      a.appendChild(nm);
+      a.appendChild(el('span', 'n-meta', r.media ? llmOrg(r) + ' · ' + r.ranks + ' (AA sıralamasına girdiği gün)'
+        : llmOrg(r) + ' · zekâ ' + NF[1].format(r.score) + (r.pout != null ? ' · $' + NF[2].format(r.pin || 0) + ' / $' + NF[2].format(r.pout) : '')));
       li.appendChild(a);
       list.appendChild(li);
     });
@@ -2680,6 +2724,8 @@
       const newest = llm.filter((r) => r.release).sort((x, y) => relTs(y) - relTs(x) || y.score - x.score)[0];
       if (newest) row('Son çıkan model', String(newest.name).replace(/\s*\(.*?\)\s*/g, ' ').trim(),
         newest.org + ' · ' + ago(relTs(newest)) + ' · zekâ ' + NF[1].format(newest.score), 'https://artificialanalysis.ai/models/' + encodeURIComponent(newest.slug || ''));
+      const mn = mediaNew().filter((m) => Date.now() / 1000 - m.ts < 14 * 86400)[0];
+      if (mn) row('Yeni video/görsel modeli', mn.name, (mn.org ? mn.org + ' · ' : '') + mediaRanks(mn) + ' · ' + ago(mn.ts), mediaUrl(mn));
       row('Zekâda lider', llm[0].name, llm[0].org + ' · zekâ endeksi ' + NF[1].format(llm[0].score) + (llm[1] ? ' · ikinci: ' + llm[1].name : ''), '');
     }
     if (!box.children.length) box.appendChild(el('li', 'empty', 'AI verisi henüz yüklenmedi.'));

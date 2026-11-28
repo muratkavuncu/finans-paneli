@@ -19,7 +19,10 @@ BASE = "https://artificialanalysis.ai/api/v2"
 REFRESH = 12 * 3600
 TOP = 15
 NEW_DAYS = 7
-VERSION = 2   # veri biçimi değişince bir sonraki çalışma beklemeden yeniler
+VERSION = 3   # veri biçimi değişince bir sonraki çalışma beklemeden yeniler
+NEW_MEDIA_DAYS = 30
+# Takip başlamadan önce çıkmış, tarihi bilinen önemli modeller (ilk çalışmada "eski" sayılmasınlar)
+KNOWN = {"magi-2": int(time.mktime((2026, 11, 24, 12, 0, 0, 0, 0, 0)))}
 # (kimlik, uç nokta) — medya arenaları
 MEDIA = [
     ("t2v", "/media/text-to-video/models/free"),
@@ -88,7 +91,7 @@ def media(path):
     out = [{"slug": m.get("slug"), "name": m.get("name"), "org": creator(m), "elo": round(m.get("elo") or 0),
             "ci": round(m["ci_95"]) if m.get("ci_95") is not None else None} for m in rows if m.get("elo")]
     out.sort(key=lambda r: -r["elo"])
-    return out[:TOP]
+    return out
 
 
 def main():
@@ -102,33 +105,57 @@ def main():
     else:
         seen = dict(prev.get("seen") or {})
         baseline = not seen  # ilk çalışmada listedekiler "yeni" sayılmaz
+        full_baseline = not prev.get("full_tracked")  # tam medya listesi ilk kez taranıyorsa o da taban sayılır
         cats, errors = {}, []
         llm_all = None
         try:
             llm_all = llms()
+            if not llm_all:
+                raise ValueError("dil modeli listesi boş")
             cats["llm"] = llm_all[:TOP]
         except Exception as exc:
             errors.append("llm")
             print("HATA AA llm", repr(exc)[:160], file=sys.stderr)
+        full = {}  # medya kategorilerinin tam listesi: yeni model ilk 15'e girmese de yakalanır
         for cid, path in MEDIA:
             try:
-                cats[cid] = media(path)
+                full[cid] = media(path)
+                cats[cid] = full[cid][:TOP]
             except Exception as exc:
                 errors.append(cid)
                 print("HATA AA", cid, repr(exc)[:160], file=sys.stderr)
         old = prev.get("cats") or {}
         for cid in [c for c in ["llm"] + [m[0] for m in MEDIA] if c not in cats and c in old]:
             cats[cid] = old[cid]  # çekilemeyen kategori önceki haliyle kalır
-        for cid, rows in cats.items():
+        for cid, rows in list(cats.items()) + [(c, r) for c, r in full.items()]:
+            first = baseline or (full_baseline and cid in full)
             for r in rows:
-                k = cid + ":" + (r.get("slug") or r.get("name") or "")
+                slug = r.get("slug") or r.get("name") or ""
+                k = cid + ":" + slug
                 if k not in seen:
-                    seen[k] = 0 if baseline else now
+                    # Ücretsiz veride medya modelinin çıkış tarihi yok: ilk görüldüğü an kaydedilir.
+                    # İlk çalışmada listedekiler taban sayılır; tarihi bilinen yeni çıkışlar KNOWN'dan alınır.
+                    seen[k] = KNOWN.get(slug, 0) if first else now
+                elif seen[k] == 0 and slug in KNOWN:
+                    seen[k] = KNOWN[slug]
                 r["new"] = bool(seen[k]) and now - seen[k] < NEW_DAYS * 86400
+        # Yeni video ve görsel modelleri: son NEW_MEDIA_DAYS günde herhangi bir medya sıralamasına giren modeller
+        media_new = {}
+        for cid, rows in full.items():
+            for i, r in enumerate(rows):
+                slug = r.get("slug") or r.get("name") or ""
+                ts = seen.get(cid + ":" + slug, 0)
+                if not ts or now - ts > NEW_MEDIA_DAYS * 86400:
+                    continue
+                m = media_new.setdefault(slug, {"slug": slug, "name": r.get("name"), "org": r.get("org"), "ts": ts, "cats": []})
+                m["ts"] = min(m["ts"], ts)
+                m["cats"].append({"cat": cid, "rank": i + 1, "elo": r.get("elo")})
         if not cats:
             raise SystemExit("Artificial Analysis verisi alınamadı")
         out = {"v": VERSION, "updated": now if len(errors) < 1 + len(MEDIA) else prev.get("updated", 0), "status": "ok",
-               "cats": cats, "llm_all": llm_all if llm_all is not None else prev.get("llm_all") or [], "seen": seen, "errors": errors}
+               "cats": cats, "llm_all": llm_all if llm_all is not None else prev.get("llm_all") or [],
+               "media_new": sorted(media_new.values(), key=lambda m: -m["ts"]) if full else prev.get("media_new") or [],
+               "seen": seen, "full_tracked": bool(full) or bool(prev.get("full_tracked")), "errors": errors}
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(",", ":"))
