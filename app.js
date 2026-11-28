@@ -2814,14 +2814,21 @@
     } catch (err) { /* bir sonraki turda yeniden denenir */ }
   }
 
+  const r0 = (fx) => fx.every((r) => r.full);
   function renderOzEvents() {
     const box = $('oz-events');
     box.textContent = '';
     const now = Date.now() / 1000;
     const isR = (e) => (e.assets || []).includes('RENDER') || (e.tags || []).includes('RENDER');
-    const list = (news.events || []).filter((e) => now - e.ts < 86400)
+    // ABD dışı veri ve ön izleme yazıları kripto/ABD piyasası için önemsiz sayılır
+    const pool = (news.events || []).filter((e) => !e.foreign && !e.preview);
+    const pick = (sec) => pool.filter((e) => now - e.ts < sec)
       .sort((a, b) => (isR(b) - isR(a)) || (b.score - a.score)).slice(0, 3);
-    if (!list.length) { box.appendChild(el('li', 'empty', 'Son 24 saatte büyük bir olay yok.')); return; }
+    let list = pick(86400);
+    const older = !list.length;
+    if (older) list = pick(3 * 86400);  // son 24 saat boşsa (ör. hafta sonu) son günlerin önemlileri
+    $('oz-ev-title').textContent = older && list.length ? 'Son günlerin önemlileri' : 'Bugünün önemlileri';
+    if (!list.length) { box.appendChild(el('li', 'empty', 'Son günlerde büyük bir olay yok.')); return; }
     list.forEach((e) => {
       const li = el('li');
       const a = el('a');
@@ -2832,6 +2839,14 @@
       const body = el('span');
       body.appendChild(el('span', 'oz-title', e.title));
       body.appendChild(el('span', 'n-meta', (isR(e) ? 'RENDER · ' : '') + e.type_label + ' · ' + e.n + ' kaynak · ' + ago(e.ts)));
+      // Kriptonun haberden sonraki ilk tepkisi (7/24 işlem gördüğü için ölçüm doğrudan habere aittir)
+      const fx = (e.react || []).filter((r) => r.k !== 'Nasdaq' && isFinite(r.pct));
+      if (fx.length) {
+        const re = el('span', 'oz-react');
+        re.appendChild(el('span', '', r0(fx) ? 'ilk 3 saatte' : 'şu ana kadar'));
+        fx.forEach((r) => re.appendChild(el('b', signClass(r.pct), r.k + ' ' + fmtPct(r.pct))));
+        body.appendChild(re);
+      }
       a.appendChild(body);
       li.appendChild(a);
       box.appendChild(li);

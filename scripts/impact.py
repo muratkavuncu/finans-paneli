@@ -164,7 +164,16 @@ FOREIGN = words(r"china\w*", r"chinese", r"japan\w*", r"euro(?:zone|pe\w*)?", r"
                 r"singapore", r"thai\w*", r"vietnam\w*", r"philippin\w+", r"malaysia\w*", r"pakistan\w*", r"saudi", r"hungar\w+",
                 r"czech", r"romania\w*", r"chile\w*", r"colombia\w*", r"peru\w*", r"ireland", r"irish", r"dutch", r"netherlands",
                 r"belgi\w+", r"austria\w*", r"portug\w+", r"gree(?:ce|k)", r"almanya\w*", r"japonya\w*", r"ingiltere\w*",
-                r"avrupa\w*", r"rusya\w*", r"hindistan\w*", r"amb", r"lagarde")
+                r"avrupa\w*", r"rusya\w*", r"hindistan\w*", r"amb", r"lagarde",
+                # Küçük ve gelişmekte olan ekonomiler, Avrupa merkez bankacıları, Türkçe ülke adları
+                r"zambia\w*", r"zambiya\w*", r"kenya\w*", r"ghana\w*", r"ethiopia\w*", r"uganda\w*", r"tanzania\w*",
+                r"angola\w*", r"morocc\w+", r"kazakh\w*", r"ukrain\w+", r"sri lanka\w*", r"bangladesh\w*", r"kuwait\w*",
+                r"qatar\w*", r"uae", r"emirat\w+", r"iceland\w*", r"turkiye", r"nagel", r"bundesbank", r"villeroy",
+                r"schnabel", r"fransa\w*", r"ispanya\w*", r"italya\w*", r"kanada\w*", r"avustralya\w*",
+                r"kore\w*", r"brezilya\w*", r"meksika\w*", r"arjantin\w*", r"isviçre\w*", r"isveç\w*", r"norveç\w*",
+                r"polonya\w*", r"macaristan\w*", r"mısır\w*", r"endonezya\w*", r"güney afrika\w*", r"hollanda\w*",
+                r"belçika\w*", r"avusturya\w*", r"portekiz\w*", r"yunanistan\w*", r"nijerya\w*", r"israil\w*",
+                r"suudi\w*", r"ukrayna\w*", r"euro bölgesi\w*")
 # Olayın kendisi değil, yorumu ya da ön izlemesi olan başlıklar
 PREVIEW = words(r"ahead of", r"await\w*", r"braces?", r"bracing", r"markets wrap", r"öncesi\w*", r"odaklan\w+",
                 r"bekleniyor", r"bekliyor", r"week ahead", r"what to watch", r"what to expect", r"here.s what", r"what (?:do )?we know", r"explained",

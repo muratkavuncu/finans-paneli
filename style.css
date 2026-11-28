@@ -1220,3 +1220,9 @@ html { -webkit-tap-highlight-color: transparent; }
 .tk-table th:nth-child(3), .tk-table th:nth-child(4) { width: 4.9em; }
 .tk-table th:nth-child(2), .tk-table td:nth-child(2) { text-align: right; }
 .tk-panel .rk-wrap { max-height: 70vh; }
+
+/* Özet önemliler: haberden sonraki kripto tepkisi */
+.oz-react { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; font-size: 11.5px; color: var(--muted); }
+.oz-react b { font-weight: 600; }
+.oz-react b.pos { color: var(--up); }
+.oz-react b.neg { color: var(--down); }
