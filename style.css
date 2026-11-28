@@ -1260,3 +1260,8 @@ html { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 860px) {
   .pulse[data-page="haber"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Artificial Analysis */
+.aa-credit { margin-top: 6px; font-size: 12px; }
+.aa-credit a { color: inherit; }
+.ar-name strong .tag { margin-left: 6px; }

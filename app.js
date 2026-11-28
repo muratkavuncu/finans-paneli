@@ -2007,6 +2007,82 @@
     renderArenaNew(all, cur);
   }
 
+  // ---------- Artificial Analysis (ücretsiz API; data/aa.json günde iki kez yenilenir) ----------
+  const AA_TABS = [['llm', 'Dil modelleri'], ['t2va', 'Video (sesli)'], ['t2v', 'Video'], ['i2va', 'Görselden video (sesli)'], ['i2v', 'Görselden video'], ['t2i', 'Görsel']];
+  let aa = null, aaTab = load('fp.aa', 'llm');
+  async function loadAa() {
+    try {
+      const r = await fetch('data/aa.json?t=' + Math.floor(Date.now() / 600000), { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      aa = await r.json();
+      renderAa();
+    } catch (err) { /* bir sonraki açılışta yeniden denenir */ }
+  }
+  function renderAa() {
+    const tabs = $('aa-tabs'), box = $('aa-list');
+    tabs.textContent = '';
+    box.textContent = '';
+    if (!aa || !aa.cats) {
+      $('aa-date').textContent = 'anahtar bekleniyor';
+      box.appendChild(el('p', 'empty', aa && aa.status === 'nokey'
+        ? 'API anahtarı GitHub\'a eklenince sıralamalar burada görünür.' : 'Sıralama yükleniyor…'));
+      return;
+    }
+    const avail = AA_TABS.filter((t) => Array.isArray(aa.cats[t[0]]) && aa.cats[t[0]].length);
+    if (!avail.length) { box.appendChild(el('p', 'empty', 'Sıralama verisi henüz yok.')); return; }
+    const cur = avail.find((t) => t[0] === aaTab) || avail[0];
+    avail.forEach((t) => {
+      const b = el('button', '', t[1]);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(t === cur));
+      b.addEventListener('click', () => { aaTab = t[0]; save('fp.aa', t[0]); renderAa(); });
+      tabs.appendChild(b);
+    });
+    $('aa-date').textContent = aa.updated ? ago(aa.updated) + ' güncellendi' : '';
+    const llm = cur[0] === 'llm';
+    const rows = aa.cats[cur[0]].map((r) => {
+      const v = llm ? r.score : r.elo, ci = llm ? 0 : (r.ci || 0);
+      return Object.assign({}, r, { v, lo: v - ci, hi: v + ci });
+    });
+    const lo = Math.min(...rows.map((r) => r.lo)), hi = Math.max(...rows.map((r) => r.hi));
+    const pad = Math.max(1, (hi - lo) * 0.06), span = hi - lo + 2 * pad;
+    const pos = (v) => ((v - lo + pad) / span * 100).toFixed(1) + '%';
+    rows.forEach((r, i) => {
+      const row = el('div', 'ar-row');
+      row.style.setProperty('--i', i);
+      row.appendChild(el('span', 'ai-rank', i + 1));
+      const name = el('span', 'ar-name');
+      const nm = el('strong', '', r.name);
+      if (r.new) nm.appendChild(el('span', 'tag tag-ok', 'YENİ'));
+      name.appendChild(nm);
+      let sub = r.org || '';
+      if (llm) {
+        if (r.coding != null) sub += ' · kodlama ' + NF[0].format(r.coding);
+        if (r.release) sub += ' · ' + new Date(r.release).toLocaleDateString('tr-TR', { month: 'short', year: 'numeric' });
+      } else if (r.ci != null) sub += ' · ±' + r.ci;
+      name.appendChild(el('small', '', sub));
+      row.appendChild(name);
+      row.appendChild(el('span', 'ar-val', NF[llm ? 1 : 0].format(r.v)));
+      const track = el('span', 'ar-track');
+      if (!llm) {
+        const ci = el('i', 'ar-ci');
+        ci.style.left = pos(r.lo);
+        ci.style.width = ((r.hi - r.lo) / span * 100).toFixed(1) + '%';
+        track.appendChild(ci);
+      }
+      const dot = el('i', 'ar-dot');
+      dot.style.left = pos(r.v);
+      track.appendChild(dot);
+      row.appendChild(track);
+      box.appendChild(row);
+    });
+    $('aa-note').textContent = llm
+      ? 'Zekâ endeksi: Artificial Analysis\'in kendi yürüttüğü bilgi, akıl yürütme, matematik ve kodlama testlerinin bileşik puanı; yüksek olan daha yetenekli. İlk 15 model.'
+      : 'Puan: insanların iki modelin çıktısını kör karşılaştırıp oyladığı arenadan hesaplanan Elo; ± güven aralığı, aralıklar örtüşüyorsa fark kesin değil. ' +
+        'Tabloya yalnız en az 500 karşılaştırmaya girmiş güncel modeller alınır; yeni bir model birkaç gün sonra görünür. "YENİ": son 7 günde listeye girdi. İlk 15 model.';
+  }
+
   // ---------- Model zaman çizelgesi, karşılaştırma, proje sürümleri ----------
   const orgOf = (r) => (r.name.indexOf(':') > 0 ? r.name.split(':')[0] : r.id.split('/')[0]).trim();
   const shortName = (r) => (r.name.indexOf(':') > 0 ? r.name.slice(r.name.indexOf(':') + 1).trim() : r.name);
@@ -4158,6 +4234,7 @@
   safe(loadMarkets);
   setInterval(loadNews, 120000);
   safe(loadSignals);
+  safe(loadAa);
   safe(loadHalving);
   setInterval(() => { if (page === 'haber' && !document.hidden) loadHalving(); }, 600000);
   setInterval(loadSignals, 120000);

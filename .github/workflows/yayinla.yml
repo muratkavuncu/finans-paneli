@@ -96,6 +96,14 @@ jobs:
           python3 scripts/fetch_ai.py data/ai.json || echo "AI verisi alınamadı"
           test -s data/ai.json || curl -fsS "$PREV_AI_URL" -o data/ai.json || echo '{"updated":0}' > data/ai.json
 
+      - name: Artificial Analysis sıralamaları (ücretsiz API, 12 saatte bir)
+        env:
+          AA_API_KEY: ${{ secrets.AA_API_KEY }}
+          PREV_AA_URL: ${{ env.SITE }}/aa.json
+        run: |
+          python3 scripts/fetch_aa.py data/aa.json || echo "Artificial Analysis verisi alınamadı"
+          test -s data/aa.json || curl -fsS "$PREV_AA_URL" -o data/aa.json || echo '{"updated":0,"status":"nokey"}' > data/aa.json
+
       - name: Kripto ilk 100 tarihsel sıralar (Internet Archive, günde bir)
         env:
           PREV_RANKS_URL: ${{ env.SITE }}/ranks.json
@@ -106,7 +114,7 @@ jobs:
       - name: Site klasörünü hazırla
         run: |
           mkdir -p _site/data
-          cp data/ai.json _site/data/
+          cp data/ai.json data/aa.json _site/data/
           cp data/ranks.json hist/cmc_monthly.json _site/data/
           test -s data/signals.json || curl -fsS "$SITE/signals.json" -o data/signals.json || echo '{}' > data/signals.json
           cp data/signals.json _site/data/
