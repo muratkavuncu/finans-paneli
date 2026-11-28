@@ -8,8 +8,10 @@ Kullanım: python scripts/fetch_aa.py [çıktı_yolu]
 """
 import json
 import os
+import re
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join("data", "aa.json")
@@ -46,6 +48,73 @@ def get(path):
                                                        "User-Agent": "finans-paneli/1.0"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.loads(resp.read(10 * 1024 * 1024).decode("utf-8"))
+
+
+HF_API = "https://huggingface.co/api/models?search=%s&sort=downloads&direction=-1&limit=20"
+# Hugging Face'te topluluk kopyası (quantize, ince ayar) yapan hesaplar: bunlar açıklığın kanıtı sayılmaz,
+# yalnızca asıl yayıncının deposu sayılır (topluluk kopyası çoğu zaman ancak asıl ağırlık açıksa çıkar ama emin olmak için)
+HF_COPY = re.compile(r"gguf|awq|gptq|exl2|mlx|nvfp4|fp8|int4|int8|abliterated|heretic|quant|q[2-8]_|iq\d|bpw|lora|distill|uncensored", re.I)
+
+
+def base_name(n):
+    return re.sub(r"\s+", " ", re.sub(r"\s*\([^)]*\)", " ", n or "")).strip()
+
+
+# AA şirket adı -> Hugging Face'teki yayıncı hesabında geçen ad parçaları (yalnız asıl yayıncının deposu kanıt sayılır)
+HF_ORG = {"alibaba": ["qwen", "alibaba", "wanai"], "sk telecom": ["skt"], "z ai": ["zai", "thudm", "zhipu"], "kimi": ["moonshot"],
+          "xiaomi": ["xiaomi"], "institute of foundation models": ["mbzuai", "llm360", "ifm"], "meta": ["meta", "facebook"],
+          "thinking machines": ["thinkingmachines"], "lg ai research": ["lgai"], "sapiens ai": ["agnes"], "joy future academy": ["jdopensource"],
+          "multiverse computing": ["multiverse"], "china mobile": ["chinamobile", "jiutian"], "liquid ai": ["liquidai"],
+          "nvidia": ["nvidia"], "google": ["google"], "bytedance seed": ["bytedance"], "sand.ai": ["sandai"], "ant group": ["inclusionai", "antgroup"],
+          "inclusionai": ["inclusionai"], "tencent": ["tencent"], "klingai": ["kling", "kwai"], "black forest labs": ["blackforestlabs"]}
+
+
+def org_keys(org):
+    o = (org or "").lower()
+    keys = HF_ORG.get(o) or [re.sub(r"[^a-z0-9]+", "", o)[:6]]
+    return [k for k in keys if len(k) >= 3]
+
+
+def hf_open(name, org=""):
+    """Model adının ağırlıkları Hugging Face'te asıl yayıncı tarafından yayımlanmış mı? True / False (bulunamadı) / None (sorgu hatası)."""
+    slug = re.sub(r"[^a-z0-9]+", "", base_name(name).lower())
+    keys = org_keys(org)
+    if len(slug) < 4:
+        return False
+    q = urllib.parse.quote(base_name(name).replace(" ", "-"))
+    try:
+        req = urllib.request.Request(HF_API % q, headers={"User-Agent": "finans-paneli/1.0"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            rows = json.loads(resp.read(2 * 1024 * 1024).decode("utf-8"))
+    except Exception:
+        return None
+    for m in rows:
+        mid = m.get("id") or ""
+        author, repo = (mid.split("/", 1) + [""])[:2] if "/" in mid else ("", mid)
+        if HF_COPY.search(repo):
+            continue
+        a = re.sub(r"[^a-z0-9]+", "", author.lower())
+        if keys and not any(k in a for k in keys):
+            continue  # şirketin kendi hesabı değil (topluluk kopyası ya da aynı adlı başka proje)
+        rslug = re.sub(r"[^a-z0-9]+", "", repo.lower())
+        if rslug.startswith(slug) and (m.get("downloads") or 0) >= 50 and len(rslug) - len(slug) <= 14:
+            return True
+    return False
+
+
+def check_open(names, prev_map, now):
+    """Açıklık önbelleği: açık bulunan kalıcı; bulunamayanlar her yenilemede (12 saat) yeniden sorulur. names: {ad: şirket}"""
+    out = {k: v for k, v in (prev_map or {}).items() if v.get("v") == 2}  # eski (yayıncı denetimsiz) sonuçlar atılır
+    for n, org in names.items():
+        b = base_name(n)
+        cur = out.get(b)
+        if cur and cur.get("open"):
+            continue
+        got = hf_open(b, org)
+        if got is None:
+            continue
+        out[b] = {"open": got, "t": now, "v": 2}
+    return out
 
 
 def previous():
@@ -169,11 +238,20 @@ def main():
                 m["cats"].append({"cat": cid, "rank": i + 1, "elo": r.get("elo")})
         if not cats:
             raise SystemExit("Artificial Analysis verisi alınamadı")
+        # Açık/kapalı: son 120 günde çıkan dil modelleri ve yeni medya modelleri için Hugging Face kontrolü (AA kotasını kullanmaz)
+        names = {}
+        for r in (llm_all or prev.get("llm_all") or []):
+            rel = r.get("release") or ""
+            if rel and time.mktime(time.strptime(rel[:10], "%Y-%m-%d")) > now - 120 * 86400:
+                names[base_name(r["name"])] = r.get("org", "")
+        for m in media_new.values():
+            names[base_name(m["name"])] = m.get("org", "")
+        hf = check_open(names, prev.get("hf_open"), now)
         out = {"v": VERSION, "updated": now if len(errors) < 1 + len(MEDIA) else prev.get("updated", 0), "status": "ok",
                "cats": cats, "llm_all": llm_all if llm_all is not None else prev.get("llm_all") or [],
                "media_new": sorted(media_new.values(), key=lambda m: -m["ts"]) if full else prev.get("media_new") or [],
                "seen": seen, "full_tracked": bool(full) or bool(prev.get("full_tracked")),
-               "tracked_cats": sorted(tracked | set(full)), "errors": errors}
+               "tracked_cats": sorted(tracked | set(full)), "hf_open": hf, "errors": errors}
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(",", ":"))

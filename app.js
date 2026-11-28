@@ -1988,20 +1988,20 @@
     tencent: 'Tencent', xiaomi: 'Xiaomi', bytedance: 'ByteDance' };
   const MS_TABS = [
     ['zeka', 'Zekâ'], ['kod', 'Kodlama'], ['hiz', 'Hız'], ['ucuz', 'Fiyat / zekâ'],
-    ['t2va', 'Video (sesli)'], ['t2v', 'Video'], ['i2va', 'Görselden video (sesli)'], ['i2v', 'Görselden video'], ['t2i', 'Görsel'],
+    ['t2va', 'Video (sesli)'], ['t2v', 'Video'], ['i2va', 'Görsel→Video (sesli)'], ['i2v', 'Görsel→Video'], ['t2i', 'Görsel'],
     ['ied', 'Görsel düzenleme'], ['tts', 'Seslendirme'], ['s2s', 'Sesli asistan'], ['stt', 'Konuşmayı yazıya'],
     ['musv', 'Müzik (sözlü)'], ['musi', 'Müzik (enstrümantal)'],
   ];
   let aa = null, msTab = load('fp.ms', 'zeka');
   if (!MS_TABS.some((t) => t[0] === msTab)) msTab = 'zeka';
-  const MEDIA_LABEL = { t2v: 'Video', t2va: 'Video (sesli)', i2v: 'Görselden video', i2va: 'Görselden video (sesli)', t2i: 'Görsel',
+  const MEDIA_LABEL = { t2v: 'Video', t2va: 'Video (sesli)', i2v: 'Görsel→Video', i2va: 'Görsel→Video (sesli)', t2i: 'Görsel',
     ied: 'Görsel düzenleme', tts: 'Seslendirme', s2s: 'Sesli asistan', stt: 'Konuşmayı yazıya', musv: 'Müzik (sözlü)', musi: 'Müzik (enstrümantal)' };
   // AA'daki sayfa adresleri (kategori -> yol)
   const MEDIA_PAGE = { t2v: 'video/leaderboard/text-to-video', t2va: 'video/leaderboard/text-to-video', i2v: 'video/leaderboard/image-to-video',
     i2va: 'video/leaderboard/image-to-video', t2i: 'text-to-image/leaderboard/text-to-image', ied: 'text-to-image',
     tts: 'text-to-speech/leaderboard/provider-voice', s2s: 'speech-to-speech', stt: 'speech-to-text/non-streaming',
     musv: 'music/leaderboard/vocals', musi: 'music/leaderboard/vocals' };
-  const MCLASS = { dil: 'Dil', t2v: 'Video', t2va: 'Video', i2v: 'Görselden video', i2va: 'Görselden video', t2i: 'Görsel',
+  const MCLASS = { dil: 'Dil', t2v: 'Video', t2va: 'Video', i2v: 'Görsel→Video', i2va: 'Görsel→Video', t2i: 'Görsel',
     ied: 'Görsel düzenleme', tts: 'Ses', s2s: 'Ses', stt: 'Ses', musv: 'Müzik', musi: 'Müzik' };
   const MCLASS_CSS = { dil: 'dil', t2v: 'vid', t2va: 'vid', i2v: 'i2v', i2va: 'i2v', t2i: 'img', ied: 'edt', tts: 'aud', s2s: 'aud', stt: 'aud',
     musv: 'mus', musi: 'mus' };
@@ -2054,7 +2054,7 @@
     'sonauto': 'US', 'speechifyai': 'US', 'speechify': 'US', 'stability.ai': 'GB', 'zoom': 'US',
   };
   // Açık ağırlık (indirilebilir) aileleri; önce açık kurallarına bakılır, sonra kapalı
-  const OPEN_RULES = [/\bgpt-oss/i, /\bgemma\b/i, /\bllama\b/i, /\bopen\b/i, /\bdeepseek\b/i, /\bglm-/i, /\bkimi k\d/i, /\bminimax-m/i,
+  const OPEN_RULES = [/\binkling 2\b/i, /\bstep \d+ preview\b/i, /\bbeam \d/i, /\bagnes \d/i, /\bjoyai\b/i, /\bgpt-oss/i, /\bgemma\b/i, /\bllama\b/i, /\bopen\b/i, /\bdeepseek\b/i, /\bglm-/i, /\bkimi k\d/i, /\bminimax-m/i,
     /\bling[- ]/i, /\bring[- ]/i, /\bmimo-/i, /\bnemotron\b/i, /\blfm\d/i, /\bk2 horizon\b/i, /\bolmo\b/i, /\bdevstral\b/i,
     /\bmistral small\b/i, /\bnanbeige/i, /\bexaone\b/i, /\bqwen[\d.]*\s?\d+(\.\d+)?b\b/i, /\bqwen[\d.]*-?(coder|vl)\b/i,
     /\bhy\d/i, /\bhunyuan/i, /\bernie 5\.5 flash preview\b/i, /\bwan[- ]?\d/i, /\bflux\.?\d? ?\[?(dev|schnell)/i, /\bltx/i,
@@ -2068,15 +2068,25 @@
     'elevenlabs', 'cartesia', 'hume ai', 'hume', 'deepgram', 'assemblyai', 'speechmatics', 'suno', 'udio', 'inworld', 'inworld ai',
     'rime', 'rime ai', 'murf ai', 'lmnt', 'soniox', 'ideogram', 'ideogram ai', 'recraft', 'recraft ai', 'reve',
     'mureka', 'phonic', 'speechifyai', 'speechify', 'zoom', 'sonauto', 'krea', 'salesforce']);
-  const CLOSED_RULES = [/\bqwen[\d.]*[ -]?(max|flash|plus|turbo)\b/i, /\bmistral (medium|large)\b/i, /\bhailuo\b/i, /\bernie\b/i];
+  const CLOSED_RULES = [/\bqwen[\d.]* ?[ -](max|plus|turbo)\b/i, /\bmistral medium\b/i, /\bhailuo\b/i, /\bernie\b/i];
   // Önizleme sürümü açık, tam sürümün ağırlıkları henüz yayımlanmamış modeller: [kalıp, açıklama]
   const PARTIAL_OPEN = [[/^magi-2$/i, 'MAGI-2-preview (114B) Hugging Face\'te açık; sıralamadaki tam MAGI-2\'nin ağırlıkları henüz yayımlanmadı (Sand.ai açacağını duyurdu)']];
   const partialOf = (name) => PARTIAL_OPEN.find((p) => p[0].test(String(name || '').trim()));
+  // Elle doğrulanmış (28.11.2026): Hugging Face'te asıl yayıncının ağırlığı yok
+  const CLOSED_NAMES = [[/^jt-4\.1/i, 'Hugging Face\'te ağırlığı bulunamadı; China Mobile platformu üzerinden'],
+    [/^quasar 1\.2/i, 'Hugging Face\'te ağırlığı bulunamadı; Multiverse Computing API\'si üzerinden'],
+    [/^mistral large 4 preview/i, 'Önizleme yalnız API\'de yayımlandı; ağırlıkları açılan sürüm Mistral Large 4']];
+  const hfOpen = (name) => {
+    const m = aa && aa.hf_open && aa.hf_open[String(name || '').replace(/\s*\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim()];
+    return m && m.open;
+  };
   function openState(org, name) {
     const o = String(org || '').toLowerCase(), n = String(name || '');
     if (partialOf(n)) return 'partial';
     if (OPEN_RULES.some((rx) => rx.test(n))) return 'open';
-    if (CLOSED_RULES.some((rx) => rx.test(n)) || CLOSED_ORGS.has(o)) return 'closed';
+    if (CLOSED_RULES.some((rx) => rx.test(n)) || CLOSED_NAMES.some((c) => c[0].test(n))) return 'closed';
+    if (hfOpen(n)) return 'open';  // şirketin kendi Hugging Face hesabında ağırlık var
+    if (CLOSED_ORGS.has(o)) return 'closed';
     return '';
   }
   const flagOf = (cc) => String.fromCodePoint(...[...cc].map((c) => 0x1F1E6 + c.charCodeAt(0) - 65));
@@ -2093,7 +2103,8 @@
     if (st) {
       const t = el('span', 'mopen ' + st, st === 'open' ? 'Açık' : st === 'partial' ? 'Önizleme açık' : 'Kapalı');
       t.title = st === 'open' ? 'Açık ağırlık: model indirilebilir, kendi sunucunda çalıştırılabilir'
-        : st === 'partial' ? partialOf(name)[1] : 'Kapalı: yalnızca şirketin uygulaması ya da API\'si üzerinden';
+        : st === 'partial' ? partialOf(name)[1]
+        : ((CLOSED_NAMES.find((c) => c[0].test(String(name || ''))) || [])[1] || 'Kapalı: yalnızca şirketin uygulaması ya da API\'si üzerinden');
       out.push(t);
     }
     return out;
@@ -2300,7 +2311,7 @@
 
   const llmOrg = (r) => r.org || '—';
   const relTs = (r) => (r.release ? Date.parse(r.release + (r.release.length === 10 ? 'T00:00:00Z' : '')) / 1000 : 0);
-  const TL_CLASSES = [['', 'Tümü'], ['dil', 'Dil'], ['vid', 'Video'], ['i2v', 'Görselden video'], ['img', 'Görsel'], ['edt', 'Görsel düzenleme'],
+  const TL_CLASSES = [['', 'Tümü'], ['dil', 'Dil'], ['vid', 'Video'], ['i2v', 'Görsel→Video'], ['img', 'Görsel'], ['edt', 'Görsel düzenleme'],
     ['aud', 'Ses'], ['mus', 'Müzik']];
   let tlClass = load('fp.tlc', '');
   if (!TL_CLASSES.some((c) => c[0] === tlClass)) tlClass = '';
