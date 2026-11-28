@@ -19,7 +19,7 @@ BASE = "https://artificialanalysis.ai/api/v2"
 REFRESH = 12 * 3600
 TOP = 15
 NEW_DAYS = 7
-VERSION = 4   # veri biçimi değişince bir sonraki çalışma beklemeden yeniler
+VERSION = 5   # veri biçimi değişince bir sonraki çalışma beklemeden yeniler
 NEW_MEDIA_DAYS = 30
 # Takip başlamadan önce çıkmış, tarihi bilinen önemli modeller (ilk çalışmada "eski" sayılmasınlar)
 KNOWN = {"magi-2": int(time.mktime((2026, 11, 24, 12, 0, 0, 0, 0, 0)))}
@@ -103,7 +103,7 @@ def media(path, cid=""):
         if not isinstance(v, (int, float)):
             continue
         out.append({"slug": m.get("slug") or (m.get("name") or "").lower().replace(" ", "-"), "name": m.get("name"), "org": creator(m),
-                    "elo": round(v) if field == "elo" else round(v, 2),
+                    "elo": round(v) if field == "elo" else round(v * 100 if v <= 1.5 else v, 2),
                     "ci": round(m["ci_95"]) if m.get("ci_95") is not None else None})
     out.sort(key=lambda r: -r["elo"] if higher else r["elo"])
     return out

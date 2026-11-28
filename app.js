@@ -2046,10 +2046,12 @@
     'ai21 labs': 'IL', 'sarvam ai': 'IN',
     'cartesia': 'US', 'hume ai': 'US', 'hume': 'US', 'deepgram': 'US', 'assemblyai': 'US', 'sesame': 'US', 'udio': 'US',
     'inworld': 'US', 'inworld ai': 'US', 'rime': 'US', 'rime ai': 'US', 'resemble ai': 'US', 'play.ht': 'US', 'playht': 'US',
-    'murf ai': 'US', 'lmnt': 'US', 'speechmatics': 'GB', 'gladia': 'FR', 'kyutai': 'FR', 'fish audio': 'US', 'hexgrad': 'US',
+    'murf ai': 'US', 'lmnt': 'US', 'speechmatics': 'GB', 'gladia': 'FR', 'kyutai': 'FR', 'hexgrad': 'US',
     'resemble': 'US', 'canopy labs': 'US', 'nari labs': 'KR', 'zyphra': 'US', 'soniox': 'US', 'rev': 'US', 'riffusion': 'US',
     'stability': 'GB', 'producer ai': 'US', 'mureka': 'CN', 'tencent hunyuan': 'CN', 'step-audio': 'CN', 'boson ai': 'CA',
     'ideogram ai': 'CA', 'reve': 'US', 'recraft ai': 'US', 'bria': 'IL', 'bria ai': 'IL', 'krea': 'US', 'leonardo ai': 'AU',
+    'ace studio': 'CN', 'china telecom ai': 'CN', 'china telecom': 'CN', 'migu': 'CN', 'phonic': 'US', 'salesforce': 'US',
+    'sonauto': 'US', 'speechifyai': 'US', 'speechify': 'US', 'stability.ai': 'GB', 'zoom': 'US',
   };
   // Açık ağırlık (indirilebilir) aileleri; önce açık kurallarına bakılır, sonra kapalı
   const OPEN_RULES = [/\bgpt-oss/i, /\bgemma\b/i, /\bllama\b/i, /\bopen\b/i, /\bdeepseek\b/i, /\bglm-/i, /\bkimi k\d/i, /\bminimax-m/i,
@@ -2064,7 +2066,8 @@
   const CLOSED_ORGS = new Set(['openai', 'anthropic', 'google', 'spacexai', 'xai', 'meta', 'bytedance seed', 'klingai', 'heygen',
     'pika art', 'microsoft ai', 'runway', 'luma ai', 'midjourney', 'upstage', 'utopai studios', 'creatify', 'canva',
     'elevenlabs', 'cartesia', 'hume ai', 'hume', 'deepgram', 'assemblyai', 'speechmatics', 'suno', 'udio', 'inworld', 'inworld ai',
-    'rime', 'rime ai', 'murf ai', 'lmnt', 'soniox', 'ideogram', 'ideogram ai', 'recraft', 'recraft ai', 'reve']);
+    'rime', 'rime ai', 'murf ai', 'lmnt', 'soniox', 'ideogram', 'ideogram ai', 'recraft', 'recraft ai', 'reve',
+    'mureka', 'phonic', 'speechifyai', 'speechify', 'zoom', 'sonauto', 'krea', 'salesforce']);
   const CLOSED_RULES = [/\bqwen[\d.]*[ -]?(max|flash|plus|turbo)\b/i, /\bmistral (medium|large)\b/i, /\bhailuo\b/i, /\bernie\b/i];
   function openState(org, name) {
     const o = String(org || '').toLowerCase(), n = String(name || '');
@@ -2245,7 +2248,7 @@
       note = 'Fiyat / zekâ: zekâ endeksi lider modelin en az %75\'i olan modeller, 1 milyon token başına karma fiyata göre en ucuzdan (3 birim giriş + 1 birim çıkış). En güçlü modele yakın işi en ucuza yapanlar üstte.';
     } else {
       rows = aa.cats[id].map((r) => ({ org: r.org, name: r.name, v: r.elo, lo: r.elo - (r.ci || 0), hi: r.elo + (r.ci || 0), new: r.new,
-        label: id === 'stt' ? '%' + NF[1].format(r.elo) : id === 's2s' ? NF[1].format(r.elo) : null,
+        label: id === 'stt' ? '%' + NF[2].format(r.elo) : id === 's2s' ? NF[1].format(r.elo) : null,
         sub: (r.org || '') + (r.ci != null ? ' · ±' + r.ci : '') }));
       if (id === 'stt') {
         digits = 1;
