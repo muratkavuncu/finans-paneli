@@ -1646,6 +1646,7 @@
     acik: 'Açık kaynak', sektor: 'Şirket ve sektör', genel: 'Genel' };
   const AI_FILTERS = [
     { id: 'all', label: 'Tümü', test: () => true },
+    { id: '24h', label: 'Son 24 saat', test: (n) => Date.now() / 1000 - n.ts < 86400 },
     { id: 'saved', label: '★ Kaydedilenler', test: () => true },
     { id: 'model', label: 'Modeller', test: (n) => n.topic === 'model' },
     { id: 'urun', label: 'Ürünler', test: (n) => n.topic === 'urun' },
@@ -1694,6 +1695,26 @@
       box.appendChild(b);
     });
     $('ai-more').addEventListener('click', () => { aiShown += 25; renderAi(); });
+    document.querySelectorAll('[data-go-ai]').forEach((b) => b.addEventListener('click', () => {
+      const go = b.dataset.goAi;
+      if (go === 'models') {
+        // Modeller sekmesindeki zaman çizelgesi: son günlerde çıkan modeller tarih sırasıyla
+        aiSub = 'modeller';
+        save('fp.aisub', aiSub);
+        tlOrg = '';
+        tlShown = 15;
+        applyPage();
+        renderTimeline();
+        requestAnimationFrame(() => $('tl-list').closest('section').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        return;
+      }
+      aiFilter = go;
+      aiLab = '';
+      aiShown = 25;
+      save('fp.aif', go);
+      renderAi();
+      $('ai-news-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
   }
 
   // ---------- AI nabzı: sayılar, günlük sütunlar, konu çubukları, çok konuşulanlar ----------
@@ -1953,6 +1974,8 @@
     } catch (err) { /* bir sonraki açılışta yeniden denenir */ }
   }
   function renderModels() {
+    const now = Date.now() / 1000;
+    if (aaLLM().length) countUp($('aip-models'), aaLLM().filter((r) => relTs(r) && now - relTs(r) < 7 * 86400).length);
     renderRanking();
     renderTimeline();
     renderCompare();
@@ -2617,7 +2640,6 @@
     const d = aiData;
     if (!d) return;
     const when = (r) => (r.ts ? ago(r.ts) + ' · ' : '');
-    countUp($('aip-models'), (d.models || []).filter((r) => r.ts && Date.now() / 1000 - r.ts < 604800).length);
     aiRows('ai-hfmodels', d.hf_models, 'huggingface.co', (r) => r.id,
       (r) => (r.task ? r.task + ' · ' : '') + '♥ ' + compact(r.likes) + ' · ' + compact(r.downloads) + ' indirme', (r) => r.likes);
     aiRows('ai-spaces', d.spaces, 'huggingface.co', (r) => r.id, (r) => when(r) + '♥ ' + compact(r.likes) + (r.task ? ' · ' + r.task : ''), (r) => r.likes);
