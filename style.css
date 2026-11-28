@@ -1406,3 +1406,5 @@ input, select, textarea, .search, .cmp-pick select { font-size: 16px; }
 .mrow .mflag { margin-left: auto; font-size: 14px; }
 .ms-new-item .mrow .mname { flex-basis: 100%; }
 .mlegend-t b { color: var(--fg); font-weight: 600; }
+/* Bayrak etiketlerin hemen sağında (satırın sonuna yaslanmaz) */
+.mrow .mflag { margin-left: 2px; }
