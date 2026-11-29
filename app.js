@@ -2143,23 +2143,57 @@
     renderCompare();
   }
 
-  function heroCard(box, label, r, val, sub) {
-    const c = el('div', 'ms-card');
-    c.appendChild(el('span', 'label', label));
-    c.appendChild(el('strong', '', r ? r.name : '—'));
-    c.appendChild(el('span', 'ms-val', val));
-    c.appendChild(el('span', 'sub', sub));
-    box.appendChild(c);
+  // Şirket renkleri (Artificial Analysis grafiklerindeki marka renklerine yakın); siyah markalar temaya göre ön plan rengi
+  const ORG_COLOR = {
+    openai: 'var(--fg)', anthropic: '#d97757', google: '#4285f4', meta: '#0668e1', spacexai: '#8b8f98', xai: '#8b8f98',
+    deepseek: '#4d6bfe', alibaba: '#615ced', kimi: '#2bb3a3', 'z ai': '#3d5afe', minimax: '#e5326b', tencent: '#0052d9',
+    baidu: '#2932e1', 'thinking machines': '#a78bfa', mistral: '#fa520f', nvidia: '#76b900', microsoft: '#00a4ef',
+    'microsoft ai': '#00a4ef', amazon: '#ff9900', 'bytedance seed': '#3c8cff', klingai: '#19c37d', elevenlabs: '#9ca3af',
+    stepfun: '#0ea5e9', suno: '#f472b6', 'black forest labs': 'var(--fg)', fal: '#8b5cf6', 'sand.ai': '#f97316',
+    'ant group': '#1677ff', inclusionai: '#1677ff', xiaomi: '#ff6900', cohere: '#39a37a', 'ibm': '#0f62fe', 'liquid ai': '#7c3aed',
+    'stability.ai': '#a855f7', 'stability ai': '#a855f7', heygen: '#7559ff', 'video rebirth': '#ef4444', 'utopai studios': '#14b8a6',
+    'pruna ai': '#eab308', 'skywork ai': '#06b6d4', 'pika art': '#ec4899', runway: 'var(--fg)', lightricks: '#6366f1',
+    cartesia: '#64748b', speechifyai: '#3b82f6', mureka: '#22c55e', 'fish audio': '#0891b2', inworld: '#f59e0b',
+    'ace studio': '#d946ef', phonic: '#84cc16', 'china telecom ai': '#0284c7', zoom: '#0b5cff', salesforce: '#00a1e0',
+    assemblyai: '#2563eb', canva: '#00c4cc', krea: 'var(--fg)', creatify: '#f43f5e', 'sapiens ai': '#10b981', perplexity: '#20b8cd',
+  };
+  const FALLBACK_COLORS = ['#6366f1', '#14b8a6', '#f59e0b', '#ec4899', '#0ea5e9', '#84cc16', '#a855f7', '#ef4444'];
+  function orgColor(org) {
+    const o = String(org || '').toLowerCase().trim();
+    if (ORG_COLOR[o]) return ORG_COLOR[o];
+    let h = 0;
+    for (const ch of o) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return FALLBACK_COLORS[h % FALLBACK_COLORS.length];
+  }
+  // Aynı modelin güç/düşünme seviyeleri tek ada iner: "GPT-6.2 Astra (Max)", "GPT-Realtime-2 High", "... - High"
+  const levelBase = (n) => String(n || '').replace(/\s*\([^)]*\)/g, ' ')
+    .replace(/\s*-?\s*\b(x-?high|high|medium|low|minimal|max|min)\s*$/i, '').replace(/\s+/g, ' ').trim();
+  const levelOfName = (n) => {
+    const m = String(n || '').match(/\(([^)]*)\)/) || String(n || '').match(/\b(x-?high|high|medium|low|minimal|max)\s*$/i);
+    return m ? m[1].split(',')[0].trim() : '';
+  };
+  // Sıralı listeden her modelin ilk (en iyi) satırı
+  function bestPerModel(list) {
+    const seen = new Set();
+    return list.filter((r) => {
+      const k = levelBase(r.name).toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
   }
 
-  // Satırlar: { name, org, v, lo, hi, sub, new } — nokta ve (varsa) güven aralığı
-  function drawRows(box, rows, digits) {
-    const lo = Math.min(...rows.map((r) => r.lo)), hi = Math.max(...rows.map((r) => r.hi));
-    const pad = Math.max(1e-6, (hi - lo) * 0.06) || 1, span = hi - lo + 2 * pad;
-    const pos = (v) => ((v - lo + pad) / span * 100).toFixed(1) + '%';
+  // Satırlar: { name, org, v, lo, hi, sub, new } — şirket renginde çubuk ve (varsa) güven aralığı
+  // zero: çubuk 0'dan başlar (endeks, hız, fiyat); değilse (Elo) en düşük değerin biraz altından
+  function drawRows(box, rows, digits, zero) {
+    const lo0 = Math.min(...rows.map((r) => r.lo)), hi = Math.max(...rows.map((r) => r.hi));
+    const lo = zero ? 0 : lo0 - Math.max(1, (hi - lo0) * 0.25);
+    const span = Math.max(1e-6, hi - lo);
+    const pos = (v) => (Math.max(0, (v - lo) / span) * 100).toFixed(1) + '%';
     rows.forEach((r, i) => {
       const row = el('div', 'ar-row');
       row.style.setProperty('--i', i);
+      row.style.setProperty('--b', orgColor(r.org !== undefined ? r.org : r.orgRaw));
       row.appendChild(el('span', 'ai-rank', i + 1));
       const name = el('span', 'ar-name');
       const nm = el('strong', 'mrow');
@@ -2171,15 +2205,15 @@
       row.appendChild(name);
       row.appendChild(el('span', 'ar-val', r.label || NF[digits].format(r.v)));
       const track = el('span', 'ar-track');
+      const bar = el('i', 'ar-bar');
+      bar.style.width = pos(r.v);
+      track.appendChild(bar);
       if (r.hi > r.lo) {
         const ci = el('i', 'ar-ci');
         ci.style.left = pos(r.lo);
         ci.style.width = ((r.hi - r.lo) / span * 100).toFixed(1) + '%';
         track.appendChild(ci);
       }
-      const dot = el('i', 'ar-dot');
-      dot.style.left = pos(r.v);
-      track.appendChild(dot);
       row.appendChild(track);
       box.appendChild(row);
     });
@@ -2188,6 +2222,7 @@
   function renderRanking() {
     const llm = aaLLM(), wd = webdev();
     const tabs = $('ms-tabs'), box = $('ms-list'), hero = $('ms-hero');
+    const llmBest = bestPerModel(llm);
     tabs.textContent = '';
     box.textContent = '';
     hero.textContent = '';
@@ -2196,11 +2231,6 @@
       box.appendChild(el('p', 'empty', 'Sıralama yükleniyor…'));
       return;
     }
-    // Öne çıkanlar: zekâda ve kodlamada lider
-    const top = llm[0], wtop = wd && wd.rows[0];
-    heroCard(hero, 'Zekâda 1.', top, top ? NF[1].format(top.score) : '—', top ? top.org + ' · zekâ endeksi' : '');
-    heroCard(hero, 'Kodlamada 1.', wtop, wtop ? NF[0].format(wtop.rating) : '—', wtop ? (wtop.org || '') + ' · WebDev puanı' : '');
-
     const fresh = [];
     const now7 = Date.now() / 1000 - 7 * 86400;
     mediaNew().filter((m) => m.ts > now7).forEach((m) => {
@@ -2246,29 +2276,35 @@
     });
     const id = cur[0];
     const rel = (r) => (r.release ? ' · ' + new Date(r.release).toLocaleDateString('tr-TR', { month: 'short', year: 'numeric' }) : '');
-    let rows, digits = 0, note = '';
+    let rows, digits = 0, note = '', zero = true;
+    const lvl = (n) => (levelOfName(n) ? ' · en iyi: ' + levelOfName(n) : '');
     if (id === 'zeka') {
-      rows = llm.slice(0, 15).map((r) => ({ org: r.org, name: r.name, v: r.score, lo: r.score, hi: r.score, new: r.new,
-        sub: r.org + rel(r) + (r.pout != null ? ' · çıkış ' + usd2(r.pout) : '') }));
+      rows = llmBest.slice(0, 15).map((r) => ({ org: r.org, name: levelBase(r.name), v: r.score, lo: r.score, hi: r.score, new: r.new,
+        sub: r.org + rel(r) + lvl(r.name) + (r.pout != null ? ' · çıkış ' + usd2(r.pout) : '') }));
       digits = 1;
-      note = 'Zekâ endeksi: Artificial Analysis\'in kendi yürüttüğü bilgi, akıl yürütme, matematik, bilim, kodlama ve ajan testlerinin bileşik puanı (0-100). İlk 15 model; aynı modelin düşünme seviyeleri ayrı satırdır.';
+      note = 'Zekâ endeksi: Artificial Analysis\'in kendi yürüttüğü bilgi, akıl yürütme, matematik, bilim, kodlama ve ajan testlerinin bileşik puanı (0-100). İlk 15 model; her model en iyi düşünme seviyesiyle tek satır. Çubuk rengi şirketi gösterir.';
     } else if (id === 'kod') {
-      rows = wd.rows.map((r) => ({ org: WEBDEV_ORG[String(r.org || '').toLowerCase()] || r.org, name: r.name, v: r.rating, lo: r.lo, hi: r.hi, sub: (r.org ? r.org + ' · ' : '') + compact(r.votes) + ' oy' }));
+      zero = false;
+      const wrows = wd.rows.slice().sort((a, b) => b.rating - a.rating);
+      const wOrg = (r) => WEBDEV_ORG[String(r.org || '').toLowerCase()] || r.org;
+      rows = bestPerModel(wrows).map((r) => ({ org: wOrg(r), name: levelBase(r.name), v: r.rating, lo: r.lo, hi: r.hi,
+        sub: (r.org ? wOrg(r) + ' · ' : '') + compact(r.votes) + ' oy' + lvl(r.name) }));
       note = 'Kodlama: LMArena WebDev — insanlar iki modelin yazdığı web uygulamasını kör karşılaştırıp oylar; puan Elo benzeri. Artificial Analysis\'in ücretsiz verisinde ayrı kodlama puanı olmadığı için bu tablo LMArena\'dan gelir. İlk 8 model.';
     } else if (id === 'hiz') {
       const strong = llm.slice(0, 60).filter((r) => r.tps);
-      rows = strong.sort((a, b) => b.tps - a.tps).slice(0, 15).map((r) => ({ org: r.org, name: r.name, v: r.tps, lo: r.tps, hi: r.tps,
-        sub: r.org + ' · zekâ ' + NF[1].format(r.score) + (r.ttft != null ? ' · ilk token ' + NF[1].format(r.ttft) + ' sn' : '') }));
+      rows = bestPerModel(strong.sort((a, b) => b.tps - a.tps)).slice(0, 15).map((r) => ({ org: r.org, name: levelBase(r.name), v: r.tps, lo: r.tps, hi: r.tps,
+        sub: r.org + ' · zekâ ' + NF[1].format(r.score) + lvl(r.name) + (r.ttft != null ? ' · ilk token ' + NF[1].format(r.ttft) + ' sn' : '') }));
       note = 'Hız: saniyede üretilen çıkış token sayısı (sağlayıcıların ortalaması). Yalnızca zekâ endeksinde ilk 60\'taki modeller arasından; çok hızlı ama zayıf modeller dışarıda.';
     } else if (id === 'ucuz') {
       const bar = (llm[0] ? llm[0].score : 0) * 0.75;
       const ok = llm.filter((r) => r.score >= bar && r.pout != null && r.pin != null);
-      rows = ok.map((r) => Object.assign({}, r, { mix: (3 * r.pin + r.pout) / 4 })).sort((a, b) => a.mix - b.mix).slice(0, 15)
-        .map((r) => ({ org: r.org, name: r.name, v: r.mix, lo: r.mix, hi: r.mix, label: usd2(r.mix),
-          sub: r.org + ' · zekâ ' + NF[1].format(r.score) + ' · giriş ' + usd2(r.pin) + ' / çıkış ' + usd2(r.pout) }));
+      rows = bestPerModel(ok.map((r) => Object.assign({}, r, { mix: (3 * r.pin + r.pout) / 4 })).sort((a, b) => a.mix - b.mix || b.score - a.score)).slice(0, 15)
+        .map((r) => ({ org: r.org, name: levelBase(r.name), v: r.mix, lo: r.mix, hi: r.mix, label: usd2(r.mix),
+          sub: r.org + ' · zekâ ' + NF[1].format(r.score) + lvl(r.name) + ' · giriş ' + usd2(r.pin) + ' / çıkış ' + usd2(r.pout) }));
       note = 'Fiyat / zekâ: zekâ endeksi lider modelin en az %75\'i olan modeller, 1 milyon token başına karma fiyata göre en ucuzdan (3 birim giriş + 1 birim çıkış). En güçlü modele yakın işi en ucuza yapanlar üstte.';
     } else {
-      rows = aa.cats[id].map((r) => ({ org: r.org, name: r.name, v: r.elo, lo: r.elo - (r.ci || 0), hi: r.elo + (r.ci || 0), new: r.new,
+      zero = id === 'stt' || id === 's2s';
+      rows = bestPerModel(aa.cats[id]).map((r) => ({ org: r.org, name: levelBase(r.name) || r.name, v: r.elo, lo: r.elo - (r.ci || 0), hi: r.elo + (r.ci || 0), new: r.new,
         label: id === 'stt' ? '%' + NF[2].format(r.elo) : id === 's2s' ? NF[1].format(r.elo) : null,
         sub: (r.org || '') + (r.ci != null ? ' · ±' + r.ci : '') }));
       if (id === 'stt') {
@@ -2282,7 +2318,7 @@
           'Yalnız en az 500 karşılaştırmaya girmiş güncel modeller alınır; yeni bir model birkaç gün sonra görünür. "YENİ": son 7 günde listeye girdi.';
       }
     }
-    drawRows(box, rows, digits);
+    drawRows(box, rows, digits, zero);
     box.className = 'ar-list mc-' + (MCLASS_CSS[id] || (id === 'kod' ? 'kod' : 'dil'));
     $('ms-note').textContent = note;
     $('ms-date').textContent = id === 'kod' ? 'LMArena' + (wd.date ? ' · ' + new Date(wd.date + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }) : '')

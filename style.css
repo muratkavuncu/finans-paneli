@@ -1408,3 +1408,12 @@ input, select, textarea, .search, .cmp-pick select { font-size: 16px; }
 .mlegend-t b { color: var(--fg); font-weight: 600; }
 /* Bayrak etiketlerin hemen sağında (satırın sonuna yaslanmaz) */
 .mrow .mflag { margin-left: 2px; }
+
+/* Model sıralaması: şirket renginde çubuklar (Artificial Analysis gibi) */
+.ar-track { height: 12px; background: color-mix(in srgb, var(--line) 45%, transparent); border-radius: 3px; overflow: hidden; }
+.ar-bar { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--b, var(--accent));
+  transform-origin: left center; animation: ar-grow .6s cubic-bezier(.2, .8, .3, 1) both; animation-delay: calc(var(--i, 0) * 40ms); }
+.ar-list[class*="mc-"] .ar-ci { top: 4px; height: 4px; background: color-mix(in srgb, var(--surface) 70%, transparent); border-radius: 2px; }
+@keyframes ar-grow { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .ar-bar { animation: none; } }
+.ms-hero:empty { display: none; }
