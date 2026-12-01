@@ -265,6 +265,15 @@ def main():
         print("HATA tokenize", repr(exc)[:160], file=sys.stderr)
         if prev_all.get("tokens"):
             out["tokens"], out["tokens_at"] = prev_all["tokens"], prev_all.get("tokens_at", 0)
+    # RENDER'ın piyasa değeri sırası: tarayıcıdaki CoinGecko isteği reddedilirse panel bunu gösterir
+    try:
+        c = json.loads(fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=render-token").decode("utf-8"))[0]
+        if c.get("market_cap_rank"):
+            out["render_rank"] = {"rank": int(c["market_cap_rank"]), "mcap": c.get("market_cap") or 0, "t": out["updated"]}
+    except Exception as exc:
+        print("HATA render sırası", repr(exc)[:160], file=sys.stderr)
+    if "render_rank" not in out and prev_all.get("render_rank"):
+        out["render_rank"] = prev_all["render_rank"]
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(",", ":"))

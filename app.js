@@ -3614,6 +3614,7 @@
       renderTokens();
       renderOzGold();
       renderOzNdx();
+      rankFallback();
       if (markets.updated !== marketsStamp) {
         marketsStamp = markets.updated;
         if (tab === 'tek') loadChart();
@@ -4223,19 +4224,29 @@
   }
 
   // ---------- RENDER'ın piyasa değeri sırası (CoinGecko) ----------
+  // Önce tarayıcıdan canlı; CoinGecko reddederse (sık istek sınırı, mobil ağ) sunucunun 10 dakikalık kaydı
+  let rankLive = 0;
+  function showRank(rank, mcap, live) {
+    if (!(rank > 0 && rank < 100000)) return;
+    const b = $('oz-rank');
+    b.textContent = '#' + rank;
+    b.title = 'Kripto piyasa değeri sırası (CoinGecko' + (live ? '' : ', son 10 dk') + ')' + (mcap > 0 ? ' · piyasa değeri ' + fmtBig(+mcap) : '');
+    b.setAttribute('aria-label', 'Piyasa değeri sırası ' + rank);
+    b.hidden = false;
+  }
+  function rankFallback() {
+    const s = markets && markets.render_rank;
+    if (s && Date.now() - rankLive > 900000) showRank(+s.rank, s.mcap, false);
+  }
   async function loadRank() {
     try {
       const r = await fetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=render-token');
-      if (!r.ok) return;
+      if (!r.ok) throw new Error('HTTP ' + r.status);
       const c = (await r.json())[0];
-      const rank = c && +c.market_cap_rank;
-      if (!(rank > 0 && rank < 100000)) return;
-      const b = $('oz-rank');
-      b.textContent = '#' + rank;
-      b.title = 'Kripto piyasa değeri sırası (CoinGecko)' + (c.market_cap > 0 ? ' · piyasa değeri ' + fmtBig(+c.market_cap) : '');
-      b.setAttribute('aria-label', 'Piyasa değeri sırası ' + rank);
-      b.hidden = false;
-    } catch (err) { /* bir sonraki turda yeniden denenir */ }
+      if (!(c && +c.market_cap_rank > 0)) throw new Error('boş');
+      rankLive = Date.now();
+      showRank(+c.market_cap_rank, c.market_cap, true);
+    } catch (err) { rankFallback(); }
   }
 
   // ---------- Piyasa özeti ----------
